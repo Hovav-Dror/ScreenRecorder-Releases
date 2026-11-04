@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Take a screenshot</title><link rel="icon" type="image/png" href="src/assets/icon-32.png"><link rel="stylesheet" href="src/popup.css"></head>
+<body>
+  <header><span class="mark" data-icon="capture"></span><div><h1>ScreenRecorder</h1><p>A little clarity, captured.</p></div><span class="local">LOCAL</span></header>
+  <main>
+    <button id="stop-recording" class="stop-button" hidden><span class="icon" data-icon="capture"></span><span><strong>Stop recording</strong><small>Recording in progress</small></span><span aria-hidden="true">↗</span></button>
+    <h2>Take a screenshot</h2><p class="intro">Choose what you want to keep.</p>
+    <button data-mode="area"><span class="icon" data-icon="crop"></span><span><strong>Selected area</strong><small>Drag to select, then copy or edit</small></span><span aria-hidden="true">↗</span></button>
+    <button data-mode="visible"><span class="icon" data-icon="visible"></span><span><strong>Visible part</strong><small>Everything in your current view</small></span><span aria-hidden="true">↗</span></button>
+    <button data-mode="full"><span class="icon" data-icon="full"></span><span><strong>Full page</strong><small>The page, from top to bottom</small></span><span aria-hidden="true">↗</span></button>
+    <div class="import-heading">Already have an image?</div>
+    <button id="annotate" class="import-button"><span class="icon" data-icon="open"></span><span><strong>Annotate an image</strong><small>Open a file, paste, or drag and drop</small></span><span aria-hidden="true">↗</span></button>
+    <button id="record" class="video-button"><span class="icon" data-icon="video"></span><span><strong>Record a video</strong><small>Choose a tab, window, or screen</small></span><span aria-hidden="true">↗</span></button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main><footer><span class="dot"></span> On your device. No uploads. No history.</footer>
+  <script type="module" src="src/popup.js"></script>
+</body></html>
