@@ -10,6 +10,8 @@ Captures stay on your device. There's no account, upload, or capture history.
 [Install](#install) · [Update](#update) · [Take a screenshot](#take-a-screenshot) ·
 [Record a video](#record-a-video)
 
+![11-second demo of selecting part of a webpage, highlighting a task in ScreenRecorder, and saving the result as a PNG.](docs/images/screenrecorder-demo.gif)
+
 ## Install
 
 Use Chrome 116 or later, or a current version of Brave. You can load the
