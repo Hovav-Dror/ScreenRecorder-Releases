@@ -1,18 +1,26 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Take a screenshot</title><link rel="icon" type="image/png" href="src/assets/icon-32.png"><link rel="stylesheet" href="src/popup.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ScreenRecorder</title>
+  <link rel="icon" href="src/assets/icon-32.png">
+  <link rel="stylesheet" href="src/popup.css">
+</head>
 <body>
-  <header><span class="mark" data-icon="capture"></span><div><h1>ScreenRecorder</h1><p>A little clarity, captured.</p></div><span class="local">LOCAL</span></header>
+  <header><img src="src/assets/icon-32.png" width="24" height="24" alt="">ScreenRecorder</header>
   <main>
-    <button id="stop-recording" class="stop-button" hidden><span class="icon" data-icon="capture"></span><span><strong>Stop recording</strong><small>Recording in progress</small></span><span aria-hidden="true">↗</span></button>
-    <h2>Take a screenshot</h2><p class="intro">Choose what you want to keep.</p>
-    <button data-mode="area"><span class="icon" data-icon="crop"></span><span><strong>Selected area</strong><small>Drag to select, then copy or edit</small></span><span aria-hidden="true">↗</span></button>
-    <button data-mode="visible"><span class="icon" data-icon="visible"></span><span><strong>Visible part</strong><small>Everything in your current view</small></span><span aria-hidden="true">↗</span></button>
-    <button data-mode="full"><span class="icon" data-icon="full"></span><span><strong>Full page</strong><small>The page, from top to bottom</small></span><span aria-hidden="true">↗</span></button>
-    <div class="import-heading">Already have an image?</div>
-    <button id="annotate" class="import-button"><span class="icon" data-icon="open"></span><span><strong>Annotate an image</strong><small>Open a file, paste, or drag and drop</small></span><span aria-hidden="true">↗</span></button>
-    <button id="record" class="video-button"><span class="icon" data-icon="video"></span><span><strong>Record a video</strong><small>Choose a tab, window, or screen</small></span><span aria-hidden="true">↗</span></button>
-    <p id="status" role="status" aria-live="polite"></p>
-  </main><footer><span class="dot"></span> On your device. No uploads. No history.</footer>
+    <button id="stop-recording" hidden><i data-icon="redact"></i><span><strong>Stop recording</strong><small>Recording in progress</small></span></button>
+    <button data-mode="area"><i data-icon="crop"></i><span>Selected area<small>Drag and scroll to select</small></span></button>
+    <button data-mode="visible"><i data-icon="visible"></i>Visible part</button>
+    <button data-mode="full"><i data-icon="full"></i>Full page</button>
+    <label title="Include the page around a scrolling panel"><input type="checkbox" id="keep-frame" checked>Keep header and sidebar</label>
+    <hr>
+    <button id="annotate"><i data-icon="open"></i>Open image or PDF</button>
+    <button id="record"><i data-icon="video"></i><strong>Record a video</strong></button>
+    <p id="status" role="status"></p>
+  </main>
+  <footer>No uploads or capture history</footer>
   <script type="module" src="src/popup.js"></script>
-</body></html>
+</body>
+</html>

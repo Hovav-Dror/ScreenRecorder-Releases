@@ -1,7 +1,8 @@
 import { clamp, rectangle } from './geometry.js';
 import { History, bounds, transform, defaults, outputSize, validateSize, cropState, constrain, hitTest, convertHighlight } from './editor-model.js';
 import { renderImage, textMetrics } from './editor-render.js';
-import { setupImports, blobDataURL } from './editor-import.js';
+import { setupImports } from './editor-import.js';
+import { renderPdf } from './pdf-capture.js';
 import { mountIcons } from './icons.js';
 
 const $ = selector => document.querySelector(selector);
@@ -10,13 +11,13 @@ const ui = overlay.getContext('2d');
 const names = { select: 'Select', hand: 'Hand', crop: 'Crop', arrow: 'Arrow', line: 'Line', rectangle: 'Rectangle', ellipse: 'Ellipse', text: 'Text', pen: 'Pen', highlight: 'Highlighter', blur: 'Blur', redact: 'Redact' };
 const descriptions = {
   select: 'Choose an annotation to move, resize, or restyle it.', hand: 'Drag to explore the image at any zoom level.',
-  crop: 'Keep exactly the part you need. Preview before applying.', arrow: 'Point to what matters. Hold Shift to snap the angle.',
+  crop: 'Drag to crop. Copy and Save apply the crop too.', arrow: 'Point to what matters. Hold Shift to snap the angle.',
   line: 'Draw a line. Hold Shift for a straight horizontal, vertical, or diagonal line.',
   rectangle: 'Frame a detail, or add a translucent fill. Hold Shift for a square.',
   ellipse: 'Circle a detail, or add a translucent fill. Hold Shift for a circle.',
   text: 'Click to add text. Double-click existing text to edit it.', pen: 'Draw a freehand mark. Hold Shift for a straight stroke.',
-  highlight: 'Sweep over text or details with a transparent marker.', blur: 'Soften a region of the image.',
-  redact: 'Cover a region with a fully opaque black block.'
+  highlight: 'Sweep over text or details with a transparent marker.', blur: 'For private details, use Redact. Blurred text may still be readable.',
+  redact: 'Drag over private details to cover them in the exported image.'
 };
 const swatches = [
   ['#facc15', 'Yellow'], ['#fb923c', 'Orange'], ['#ef4444', 'Red'], ['#ec4899', 'Pink'], ['#a855f7', 'Purple'], ['#6366f1', 'Indigo'],
@@ -31,10 +32,7 @@ const effectiveType = () => current()?.type || tool;
 const scale = () => { const size = outputSize(state); return { x: size.w / state.crop.w, y: size.h / state.crop.h }; };
 function status(text, error = false) { $('#status').textContent = text; $('#status').dataset.error = String(error); }
 function commit() { history.commit(state); render(); }
-// Work counts as saved when the current history state matches the last copied or saved one.
-const signature = () => JSON.stringify(history.states[history.index]);
-const unsaved = () => Boolean(image && history) && signature() !== exported;
-function markExported() { exported = signature(); }
+const unsaved = () => Boolean(image && history) && history.snapshot !== exported;
 function cancelGesture() { gesture = draft = null; if (history) state = history.value; }
 
 mountIcons();
@@ -49,56 +47,55 @@ for (const [color, name] of swatches) {
 function syncProperties() {
   const object = current(), type = effectiveType(), style = object || styleFor(type);
   $('#tool-name').textContent = names[type] || 'Select';
-  $('#property-mode').textContent = object ? 'Selected' : 'Tool defaults';
+  $('#property-mode').textContent = object ? 'Selected' : '';
   $('#tool-description').textContent = descriptions[type];
-  const show = (id, visible) => { $('#' + id).hidden = !visible; };
-  show('selection-picker-group', Boolean(state?.objects.length));
-  show('highlight-options', type === 'highlight'); show('arrow-options', type === 'arrow');
-  show('color-options', ['arrow', 'line', 'rectangle', 'ellipse', 'text', 'pen', 'highlight'].includes(type));
-  show('stroke-options', ['arrow', 'line', 'rectangle', 'ellipse', 'pen', 'highlight'].includes(type));
-  show('dash-options', ['arrow', 'line', 'rectangle', 'ellipse'].includes(type));
-  show('fill-options', ['rectangle', 'ellipse'].includes(type));
-  show('opacity-options', ['arrow', 'line', 'rectangle', 'ellipse', 'text', 'pen', 'highlight'].includes(type));
-  show('text-options', type === 'text'); show('blur-options', type === 'blur');
-  show('crop-options', tool === 'crop' && !object); show('object-actions', Boolean(object));
-  show('edit-text', object?.type === 'text');
-  $('#color').value = style.color || '#6366f1'; $('#color-hex').value = (style.color || '#6366f1').toUpperCase();
-  $('#color-hex').setCustomValidity(''); $('#fill-color-hex').setCustomValidity('');
-  $('#stroke').value = $('#stroke-number').value = style.stroke || 4;
-  $('#opacity').value = Math.round((style.opacity ?? 1) * 100); $('#opacity-value').textContent = $('#opacity').value + '%';
-  $('#fill').checked = Boolean(style.fill); $('#fill-fields').hidden = !style.fill;
-  $('#fill-color').value = style.fillColor || style.color || '#6366f1'; $('#fill-color-hex').value = $('#fill-color').value.toUpperCase();
-  $('#fill-opacity').value = Math.round((style.fillOpacity ?? .2) * 100); $('#fill-opacity-value').textContent = $('#fill-opacity').value + '%';
-  $('#arrow-style').value = style.arrowStyle || 'open'; $('#dash').value = style.dash || 'solid';
-  $('#highlight-mode').value = style.highlightMode || 'brush';
-  $('#font-size').value = Math.round(style.fontSize || 32); $('#font-family').value = style.fontFamily || 'Arial';
-  $('#font-weight').value = style.bold ? 'bold' : 'normal';
-  $('#blur-strength').value = style.blur || 12; $('#blur-value').textContent = `${style.blur || 12} px`;
-  $('#inspector-tip').textContent = type === 'redact' ? 'Redaction is always fully opaque. Use it to cover private details.' : type === 'blur' ? 'For private details, use solid Redact. Blur is a visual effect.' : object ? 'Changes apply to this annotation immediately. Undo is always available.' : 'Tip: hold Space to pan. Shift constrains shapes and lines.';
-  $('#palette').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.color === style.color?.toLowerCase())));
+  // A property's presence on the tool is also what makes its controls available.
+  for (const group of document.querySelectorAll('[data-property]')) {
+    group.hidden = !Object.hasOwn(style, group.dataset.property);
+  }
+  $('#crop-options').hidden = type !== 'crop';
+  $('#object-actions').hidden = !object;
+  $('#edit-text').hidden = object?.type !== 'text';
+  if (style.color) {
+    $('#color').value = style.color; $('#color-hex').value = style.color.toUpperCase();
+    $('#color-hex').setCustomValidity('');
+    $('#opacity').value = Math.round(style.opacity * 100); $('#opacity-value').textContent = $('#opacity').value + '%';
+    $('#palette').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.color === style.color.toLowerCase())));
+  }
+  if (style.stroke) $('#stroke').value = $('#stroke-number').value = style.stroke;
+  if (style.fillColor) {
+    $('#fill').checked = style.fill; $('#fill-fields').hidden = !style.fill;
+    $('#fill-color').value = style.fillColor; $('#fill-color-hex').value = style.fillColor.toUpperCase();
+    $('#fill-color-hex').setCustomValidity('');
+    $('#fill-opacity').value = Math.round(style.fillOpacity * 100); $('#fill-opacity-value').textContent = $('#fill-opacity').value + '%';
+  }
+  if (style.arrowStyle) $('#arrow-style').value = style.arrowStyle;
+  if (style.dash) $('#dash').value = style.dash;
+  if (style.highlightMode) $('#highlight-mode').value = style.highlightMode;
+  if (type === 'text') {
+    $('#font-size').value = Math.round(style.fontSize); $('#font-family').value = style.fontFamily;
+    $('#font-weight').value = style.bold ? 'bold' : 'normal';
+  }
+  if (type === 'blur') { $('#blur-strength').value = style.blur; $('#blur-value').textContent = `${style.blur} px`; }
   updateObjectList();
 }
 function updateObjectList() {
   const list = $('#annotation-list');
-  const signature = JSON.stringify(state?.objects.map(o => [o.id, o.type, o.text]) || []);
-  if (list.dataset.signature !== signature) {
-    list.replaceChildren(new Option('None selected', ''));
-    state?.objects.forEach((object, index) => list.add(new Option(`${index + 1}. ${names[object.type]}${object.text ? ' · ' + object.text.slice(0, 24) : ''}`, object.id)));
-    list.dataset.signature = signature;
-  }
+  list.replaceChildren(new Option('None selected', ''));
+  state?.objects.forEach((object, i) => {
+    const label = object.text ? ' · ' + object.text.slice(0, 24) : '';
+    list.add(new Option(`${i + 1}. ${names[object.type]}${label}`, object.id));
+  });
   list.value = selected || '';
 }
 function updateStyle(key, value, save = true) {
   const object = current(), type = effectiveType();
-  if (!names[type] || ['select', 'hand', 'crop', 'redact'].includes(type)) return;
+  if (!Object.hasOwn(styleFor(type), key)) return;
   preferences.set(type, { ...styleFor(type), [key]: value });
   if (object) {
-    object[key] = value;
+    if (key === 'highlightMode') state.objects[state.objects.indexOf(object)] = convertHighlight(object, value);
+    else object[key] = value;
     if (object.type === 'text') Object.assign(object, textMetrics(canvas.getContext('2d'), object));
-    if (key === 'highlightMode') {
-      const converted = convertHighlight(object, value);
-      state.objects = state.objects.map(item => item.id === object.id ? converted : item);
-    }
     if (save) history.commit(state);
   }
   render();
@@ -115,12 +112,15 @@ function refreshToolButtons() {
 function choose(type) {
   cancelGesture(); tool = type; selected = null; cropDraft = null;
   refreshToolButtons(); syncProperties(); render();
-  status(descriptions[type]);
+  status('');
 }
 function layout() {
   if (!image) return;
   const size = outputSize(state);
-  if (autoFit) zoom = Math.min(1, Math.max(.01, (viewport.clientWidth - 84) / size.w), Math.max(.01, (viewport.clientHeight - 84) / size.h));
+  if (autoFit) {
+    const padding = 2 * parseFloat(getComputedStyle(viewport).paddingLeft);
+    zoom = clamp(Math.min((viewport.clientWidth - padding) / size.w, (viewport.clientHeight - padding) / size.h), .01, 1);
+  }
   surface.style.width = `${size.w * zoom}px`; surface.style.height = `${size.h * zoom}px`;
   for (const c of [canvas, overlay]) { c.style.width = `${size.w * zoom}px`; c.style.height = `${size.h * zoom}px`; }
   $('#zoom').value = Math.round(zoom * 100);
@@ -152,7 +152,7 @@ function render() {
   if (!image) return;
   renderImage(canvas, image, state, draft);
   if (overlay.width !== canvas.width || overlay.height !== canvas.height) { overlay.width = canvas.width; overlay.height = canvas.height; }
-  layout(); renderOverlay(); updateObjectList();
+  layout(); renderOverlay();
   const size = outputSize(state), count = state.objects.length;
   $('#dimensions').textContent = `${size.w.toLocaleString()} × ${size.h.toLocaleString()} px`;
   $('#image-size').textContent = `${size.w.toLocaleString()} × ${size.h.toLocaleString()}`;
@@ -173,12 +173,15 @@ function showText(object = null, position = null) {
   $('#text-dialog-title').textContent = object ? 'Edit text' : 'Add text'; $('#text-input').value = object?.text || '';
   $('#text-dialog').showModal(); $('#text-input').focus();
 }
+canvas.addEventListener('click', event => {
+  if (image && tool === 'text' && !spaceDown && !busyImport) showText(null, point(event));
+});
 canvas.addEventListener('pointerdown', event => {
   if (!image || event.button !== 0 || busyImport) return;
   canvas.focus({ preventScroll: true }); event.preventDefault();
   if (tool === 'hand' || spaceDown) return; // viewport listener handles panning.
   const p = point(event), s = scale(), tolerance = 9 / zoom / Math.min(s.x, s.y);
-  if (tool === 'text') { showText(null, p); return; }
+  if (tool === 'text') return;
   if (tool === 'select') {
     const object = current();
     if (object) {
@@ -192,7 +195,7 @@ canvas.addEventListener('pointerdown', event => {
     syncProperties();
   } else {
     selected = null; cropDraft = null;
-    const style = { ...styleFor(tool) };
+    const style = styleFor(tool);
     draft = { id: crypto.randomUUID(), type: tool, ...style, x: p.x, y: p.y, w: 0, h: 0 };
     if (tool === 'pen' || (tool === 'highlight' && style.highlightMode === 'brush')) draft.points = [p];
     gesture = { type: 'draw', start: p };
@@ -260,7 +263,7 @@ $('#text-dialog').addEventListener('close', () => {
   selected = object.id; commit(); syncProperties();
 });
 $('#edit-text').onclick = () => { if (current()?.type === 'text') showText(current()); };
-document.querySelectorAll('[data-tool]').forEach(button => button.onclick = () => choose(button.dataset.tool));
+for (const button of document.querySelectorAll('[data-tool]')) button.onclick = () => choose(button.dataset.tool);
 $('#annotation-list').onchange = event => selectObject(event.target.value);
 function historyAction(redo = false) {
   if (!history) return;
@@ -281,7 +284,8 @@ $('#duplicate').onclick = () => {
 function reorder(direction) {
   const index = state.objects.findIndex(o => o.id === selected), next = index + direction;
   if (index < 0 || next < 0 || next >= state.objects.length) return;
-  [state.objects[index], state.objects[next]] = [state.objects[next], state.objects[index]]; commit();
+  [state.objects[index], state.objects[next]] = [state.objects[next], state.objects[index]];
+  updateObjectList(); commit();
 }
 $('#forward').onclick = () => reorder(1); $('#backward').onclick = () => reorder(-1);
 $('#clear').onclick = () => $('#clear-dialog').showModal();
@@ -290,9 +294,12 @@ $('#clear-dialog').addEventListener('close', () => {
   state.objects = []; selected = null; draft = gesture = null; commit(); syncProperties(); status('Annotations cleared. Undo restores them.');
 });
 function applyCrop() {
-  if (!cropDraft) return;
-  try { state = cropState(state, cropDraft); cropDraft = null; autoFit = true; commit(); syncProperties(); status('Crop applied. Undo restores the previous crop.'); }
-  catch (error) { status(error.message, true); }
+  if (!cropDraft) return true;
+  try { state = cropState(state, cropDraft); }
+  catch (error) { status(error.message, true); return false; }
+  cropDraft = null; autoFit = true; commit(); syncProperties();
+  status('Crop applied. Undo restores the previous crop.');
+  return true;
 }
 $('#apply-crop').onclick = applyCrop;
 $('#cancel-crop').onclick = () => { cropDraft = null; render(); status('Crop canceled.'); };
@@ -403,15 +410,47 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keyup', event => { if (event.code === 'Space') { spaceDown = false; refreshToolButtons(); } });
 window.addEventListener('blur', () => { spaceDown = false; if (gesture) { cancelGesture(); render(); } refreshToolButtons(); });
 
-function prepareExport() {
-  // A drawing or crop preview must never accidentally become part of an export.
-  renderImage(canvas, image, state);
+async function exportImage(destination) {
+  if (gesture || $('#copy').disabled || !applyCrop()) return;
+  // toBlob takes a snapshot now. Edits made while encoding still need saving.
+  const snapshot = history.snapshot;
+  const copy = destination === 'clipboard';
+  const format = copy ? 'png' : destination;
+  $('#copy').disabled = $('#save').disabled = true;
+  let output = canvas;
+  try {
+    if (format === 'jpeg') {
+      output = document.createElement('canvas');
+      output.width = canvas.width; output.height = canvas.height;
+      const context = output.getContext('2d');
+      context.fillStyle = '#fff'; context.fillRect(0, 0, output.width, output.height);
+      context.drawImage(canvas, 0, 0);
+    }
+    const blob = await new Promise(resolve => { output.toBlob(resolve, `image/${format}`, .92); });
+    if (!blob) throw new Error('The image could not be encoded.');
+    if (copy) await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    else download(blob, format);
+    exported = snapshot;
+    status(copy ? 'Image copied.' : 'Image sent to downloads.');
+  } catch (error) { status(`Could not ${copy ? 'copy' : 'save'}: ${error.message}`, true); }
+  finally {
+    if (output !== canvas) output.width = output.height = 0;
+    $('#copy').disabled = $('#save').disabled = false;
+  }
 }
-$('#copy').onclick = async () => {
-  try { prepareExport(); const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png')); if (!blob) throw new Error('The image could not be encoded.'); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); markExported(); status('Image copied. You can keep editing.'); }
-  catch (error) { status(`Could not copy: ${error.message}`, true); }
-};
-$('#save').onclick = () => $('#save-dialog').showModal();
+function download(blob, format) {
+  const link = document.createElement('a');
+  const name = $('#filename').value.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').replace(/\.(png|jpe?g)$/i, '').trim();
+  link.href = URL.createObjectURL(blob);
+  link.download = (name || 'Screenshot') + (format === 'jpeg' ? '.jpg' : '.png');
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+$('#copy').onclick = () => exportImage('clipboard');
+$('#save').onclick = () => { if (!gesture) $('#save-dialog').showModal(); };
+$('#save-dialog').addEventListener('close', () => {
+  if ($('#save-dialog').returnValue === 'save') void exportImage($('#format').value);
+});
 $('#done').onclick = () => { if (unsaved()) $('#done-dialog').showModal(); else void closeEditor(); };
 $('#done-dialog').addEventListener('close', () => { if ($('#done-dialog').returnValue === 'close') void closeEditor(); });
 window.addEventListener('beforeunload', event => {
@@ -431,38 +470,36 @@ async function closeEditor() {
     status(`Could not close the editor: ${error.message} You can close this tab using your browser.`, true);
   }
 }
-$('#save-dialog').addEventListener('close', async () => {
-  if ($('#save-dialog').returnValue !== 'save') return;
-  try {
-    prepareExport(); const format = $('#format').value; let output = canvas;
-    if (format === 'jpeg') { output = document.createElement('canvas'); output.width = canvas.width; output.height = canvas.height; const context = output.getContext('2d'); context.fillStyle = '#fff'; context.fillRect(0, 0, output.width, output.height); context.drawImage(canvas, 0, 0); }
-    const blob = await new Promise(resolve => output.toBlob(resolve, `image/${format}`, .92)); if (!blob) throw new Error('The image could not be encoded.');
-    const url = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = url; link.download = ($('#filename').value.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').replace(/\.(png|jpe?g)$/i, '').trim() || 'Screenshot') + (format === 'jpeg' ? '.jpg' : '.png');
-    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    if (output !== canvas) output.width = output.height = 0;
-    markExported(); status('Image sent to downloads. You can keep editing.');
-  } catch (error) { status(`Could not save: ${error.message}`, true); }
-});
-async function loadBlob(blob, name) {
+async function loadBlob(blob, name, initialTool = 'select') {
   if (busyImport) return;
   busyImport = true;
   let decoded;
   try {
-    decoded = await createImageBitmap(blob); validateSize(decoded.width, decoded.height);
     if (image) {
-      const result = await chrome.runtime.sendMessage({ target: 'background', type: 'import-image', image: await blobDataURL(blob), name });
-      if (!result?.ok) throw new Error(result?.error || 'Could not open the image.');
+      // Let the new tab decode its own file. Only a short local URL crosses the worker.
+      const file = URL.createObjectURL(blob);
+      try {
+        const result = await chrome.runtime.sendMessage({ target: 'background', type: 'import-file', file, name });
+        if (!result?.ok) throw new Error(result?.error || 'Could not open the image.');
+      } finally { URL.revokeObjectURL(file); }
       status('Imported image opened in a new tab.');
       return;
     }
+    if (blob.type === 'application/pdf') {
+      status('Opening PDF…');
+      decoded = await renderPdf(blob, (page, total) => status(`Rendering PDF page ${page} of ${total}…`));
+    } else {
+      decoded = await createImageBitmap(blob);
+      validateSize(decoded.width, decoded.height);
+    }
     image = decoded; decoded = null;
-    state = { crop: { x: 0, y: 0, w: image.width, h: image.height }, output: { w: image.width, h: image.height }, objects: [] };
+    state = { crop: { x: 0, y: 0, w: image.width, h: image.height }, objects: [] };
     history = new History(state); autoFit = true; exported = null;
     $('#filename').value = name || 'Screenshot'; document.title = `${name || 'Image'} · ScreenRecorder`;
     $('#empty').hidden = true; surface.hidden = false;
     for (const id of ['copy', 'save', 'resize']) $('#' + id).disabled = false;
-    choose('select'); status('Image ready. Choose a tool to start marking.');
+    choose(initialTool);
+    status(initialTool === 'crop' ? 'Select the area to keep.' : '');
   } finally { decoded?.close(); busyImport = false; }
 }
 setupImports(loadBlob, status);
@@ -475,13 +512,15 @@ window.addEventListener('pageshow', event => {
 });
 async function init() {
   choose('select');
-  const id = new URLSearchParams(location.search).get('session'); window.history.replaceState(null, '', 'editor.html');
+  const params = new URLSearchParams(location.search);
+  const id = params.get('session');
+  window.history.replaceState(null, '', 'editor.html');
   if (!id) return;
   try {
     const result = await chrome.runtime.sendMessage({ target: 'background', type: 'editor-take', id });
     if (!result?.ok) throw new Error(result?.error || 'Could not open the screenshot.');
     const blob = await (await fetch(result.image)).blob(); result.image = null;
-    await loadBlob(blob, result.name || 'Screenshot');
+    await loadBlob(blob, result.name || 'Screenshot', params.get('tool') === 'crop' ? 'crop' : 'select');
   } catch (error) { $('#empty-message').textContent = error.message; status(error.message, true); }
 }
 void init();

@@ -1,4 +1,4 @@
-import { planTiles } from './geometry.js';
+import { planFullCapture, MAX_FILE_BYTES } from './geometry.js';
 
 let creating;
 let lastCapture = 0;
@@ -6,17 +6,29 @@ let captureQueue = Promise.resolve();
 let openingRecorder;
 let recorderStatusOwner;
 let badgeQueue = Promise.resolve();
-// Watch tab switches only while a capture runs, so ordinary browsing does not wake the worker.
+const jobs = new Map();
 function cancelOnSwitch({ tabId, windowId }) {
-  for (const [id, job] of jobs) if (id !== tabId) chrome.tabs.get(id).then(tab => { if (tab.windowId === windowId) job.cancelled = true; }).catch(() => {});
+  for (const job of jobs.values()) {
+    if (job.windowId === windowId && job.tabId !== tabId) job.cancelled = true;
+  }
 }
-const jobs = new class extends Map {
-  set(key, value) { super.set(key, value); if (!chrome.tabs.onActivated.hasListener(cancelOnSwitch)) chrome.tabs.onActivated.addListener(cancelOnSwitch); return this; }
-  delete(key) { const deleted = super.delete(key); if (!this.size) chrome.tabs.onActivated.removeListener(cancelOnSwitch); return deleted; }
-}();
+
+function beginCapture(tab, details) {
+  if (jobs.has(tab.id)) throw new Error('A capture is already running on this page. Press Escape to cancel it.');
+  const job = { tabId: tab.id, windowId: tab.windowId, cancelled: false, ...details };
+  if (!jobs.size) chrome.tabs.onActivated.addListener(cancelOnSwitch);
+  jobs.set(tab.id, job);
+  return job;
+}
+function endCapture(job) {
+  jobs.delete(job.tabId);
+  if (!jobs.size) chrome.tabs.onActivated.removeListener(cancelOnSwitch);
+}
+
 const tabRecordings = new Map();
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const content = (tabId, type, data = {}) => chrome.tabs.sendMessage(tabId, { target: 'content', type, ...data });
+const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
+const content = (tabId, type, data = {}, documentId) =>
+  chrome.tabs.sendMessage(tabId, { target: 'content', type, ...data }, documentId ? { documentId } : {});
 const isRecorder = context => context.documentUrl?.split(/[?#]/)[0] === chrome.runtime.getURL('recorder.html');
 const recorderContexts = async () => (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).filter(isRecorder);
 const fromRecorder = sender => sender.url?.split(/[?#]/)[0] === chrome.runtime.getURL('recorder.html');
@@ -61,10 +73,12 @@ async function engine(type, data = {}) {
   return result;
 }
 
-async function capture(tabId, windowId) {
+function capture(job) {
+  const { tabId, windowId } = job;
   // Serialize globally: Chrome allows at most two captures per second.
   const operation = captureQueue.then(async () => {
     await pause(Math.max(0, 550 - (Date.now() - lastCapture)));
+    check(job);
     const [active] = await chrome.tabs.query({ active: true, windowId });
     if (active?.id !== tabId) throw new Error('Capture stopped because you switched tabs. Return to the page and try again.');
     lastCapture = Date.now();
@@ -74,42 +88,101 @@ async function capture(tabId, windowId) {
   return operation;
 }
 
-async function openEditor(id) {
-  try {
-    const tab = await chrome.tabs.create({ url: chrome.runtime.getURL(`editor.html?session=${encodeURIComponent(id)}`) });
-    await engine('bind', { id, tabId: tab.id });
-  } catch (error) { await engine('discard', { id }); throw error; }
+async function openEditor(id, crop = false) {
+  const params = new URLSearchParams({ session: id });
+  if (crop) params.set('tool', 'crop');
+  const tab = await chrome.tabs.create({ url: chrome.runtime.getURL(`editor.html?${params}`) });
+  await engine('bind', { id, tabId: tab.id });
 }
 function check(job) { if (job.cancelled) throw new Error('Capture canceled.'); }
 const filename = () => `Screenshot-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`;
+const scrollingAccessError = 'Full-page capture is unavailable here. Choose Visible part to capture what’s on screen.';
+const pdfFileHelp = 'Could not read the PDF from this tab. Save it from the PDF viewer, then choose Open image or PDF.';
+
+async function readPdf(tabId, documentId) {
+  const source = await content(tabId, 'read-pdf', { maxBytes: MAX_FILE_BYTES }, documentId).catch(() => null);
+  if (!source?.ok) throw new Error(pdfFileHelp);
+  if (source.tooLarge) throw new Error('A PDF must be 32 MB or smaller to capture it as an image.');
+  return source.file;
+}
+
+// Every single-image request produces either clipboard pixels or one editor handoff.
+/** @param {{kind: 'visible' | 'crop'} | {kind: 'pdf', documentId: string} | {kind: 'file', file: string, name: string} |
+ * {kind: 'area', action: 'copy' | 'capture', rect: import('./geometry.js').Rect, viewport: import('./geometry.js').Size}} source */
+async function captureImage(tab, source) {
+  const job = beginCapture(tab);
+  let id;
+  try {
+    let image;
+    switch (source.kind) {
+      case 'file': image = source.file; break;
+      case 'pdf': image = await readPdf(tab.id, source.documentId); break;
+      case 'area': image = await capture(job); break;
+      case 'visible':
+      case 'crop':
+        await content(tab.id, 'finish').catch(() => {});
+        image = await capture(job);
+        break;
+    }
+    check(job);
+    const area = source.kind === 'area' ? source : null;
+    const copy = area?.action === 'copy';
+    const name = source.kind === 'file' ? source.name : filename();
+    const result = await engine('image', { image, rect: area?.rect, viewport: area?.viewport, copy, name });
+    id = result.id;
+    check(job);
+    if (copy) return { image: result.image };
+    await openEditor(id, source.kind === 'crop');
+    return {};
+  } catch (error) {
+    if (id) await engine('discard', { id }).catch(() => {});
+    throw error;
+  } finally { endCapture(job); }
+}
 
 async function fullPage(tab, job) {
   const id = crypto.randomUUID();
+  const onPage = (type, data) => content(tab.id, type, { request: job.request, ...data }, job.documentId);
   try {
-    const page = await content(tab.id, 'full-start');
+    check(job);
+    const page = await onPage('full-start');
     if (!page.ok) throw new Error(page.error);
-    const plan = planTiles(page);
-    await engine('mosaic-start', { id, width: plan.width, height: plan.height });
-    for (const [index, tile] of plan.tiles.entries()) {
-      check(job);
-      const position = await content(tab.id, 'full-scroll', { x: tile.x, y: tile.y, index, total: plan.tiles.length });
-      if (!position.ok) throw new Error(position.error);
-      check(job);
-      const image = await capture(tab.id, tab.windowId);
-      check(job);
-      // Also verifies that the page did not scroll between positioning and capture.
-      const progress = await content(tab.id, 'full-progress', { index: index + 1, total: plan.tiles.length });
-      if (!progress.ok) throw new Error(progress.error);
-      await engine('mosaic-tile', { id, image, tile, scroll: position.scroll, viewport: position.viewport, scale: page.scale });
+    const plan = planFullCapture(page);
+    await engine('mosaic-start', { id, width: plan.width, height: plan.height, background: page.background });
+    let captured = 0;
+    for (const panel of plan.panels) {
+      for (const [index, tile] of panel.tiles.entries()) {
+        check(job);
+        const position = await onPage('full-scroll', { tile, index, region: panel.index });
+        if (!position.ok) throw new Error(position.error);
+        check(job);
+        const image = await capture(job);
+        check(job);
+        // Also verifies that the page did not scroll between positioning and capture.
+        const progress = await onPage('full-progress', { index: ++captured, total: plan.total });
+        if (!progress.ok) throw new Error(progress.error);
+        await engine('mosaic-tile', {
+          id, image, tile, origin: position.origin, scroll: position.scroll, viewport: position.viewport,
+          scale: page.scale, offset: panel.offset, backdrop: captured === 1 ? plan.backdrop : []
+        });
+      }
     }
     check(job);
-    const result = await engine('mosaic-end', { id, name: filename() });
-    await content(tab.id, 'finish');
-    await openEditor(result.id);
+    const result = await engine('mosaic-end', { id, name: filename(), copy: page.copy });
+    check(job);
+    if (page.copy) {
+      const copied = await onPage('area-copy', { image: result.image });
+      if (!copied.ok) throw new Error(copied.error);
+    }
+    check(job);
+    const finish = await onPage('finish');
+    if (!finish?.finished) throw new Error('Capture canceled.');
+    check(job);
+    if (!page.copy) await openEditor(id);
   } catch (error) {
     await engine('discard', { id }).catch(() => {});
-    await content(tab.id, 'finish', { error: job.cancelled ? '' : error.message }).catch(() => {});
-  } finally { jobs.delete(tab.id); }
+    await onPage('finish', { error: job.cancelled ? '' : error.message }).catch(() => {});
+  } finally { endCapture(job); }
 }
 
 async function handle(message, sender) {
@@ -185,65 +258,68 @@ async function handle(message, sender) {
       const source = Number.isInteger(message.tabId) ? await sourceTab(message.tabId).catch(() => null) : null;
       const [existing] = await recorderContexts();
       if (existing?.tabId >= 0) {
-        if (source) await recorderMessage(existing.tabId, { type: 'source-choice', tabId: source.id }).catch(() => {});
+        if (message.tabId !== existing.tabId) {
+          await recorderMessage(existing.tabId, { type: 'source-choice', tabId: source?.id ?? null }).catch(() => {});
+        }
         await focusRecorder(existing.tabId);
       } else await chrome.tabs.create({ url: chrome.runtime.getURL(`recorder.html${source ? `#source=${source.id}` : ''}`) });
     })().finally(() => { openingRecorder = null; });
     await openingRecorder;
     return {};
   }
-  if (message.type === 'import-image') {
-    if (!sender.url?.startsWith(chrome.runtime.getURL('editor.html'))) throw new Error('Open the editor to import an image.');
-    if (typeof message.image !== 'string' || message.image.length > 48 * 1024 * 1024 || !/^data:image\/(png|jpeg|webp|gif);base64,/.test(message.image)) throw new Error('Choose a supported image smaller than 32 MB.');
-    const result = await engine('image', { image: message.image, name: String(message.name || 'Imported image').slice(0, 180) });
-    await openEditor(result.id);
-    return {};
+  if (message.type === 'import-file') {
+    if (!sender.tab || sender.url?.split('?')[0] !== chrome.runtime.getURL('editor.html') ||
+        typeof message.file !== 'string' || !message.file.startsWith('blob:' + chrome.runtime.getURL(''))) {
+      throw new Error('Open the editor to import a file.');
+    }
+    return captureImage(sender.tab, { kind: 'file', file: message.file, name: String(message.name || 'Imported image').slice(0, 180) });
   }
   if (message.type === 'start') {
     if (sender.url !== chrome.runtime.getURL('popup.html')) throw new Error('Open the extension popup to start a capture.');
-    if (!['area', 'visible', 'full'].includes(message.mode)) throw new Error('Unknown capture mode.');
+    const { mode } = message;
+    if (!['area', 'visible', 'full'].includes(mode)) throw new Error('Unknown capture mode.');
     const tab = await chrome.tabs.get(message.tabId);
-    if (!/^(https?|file):/.test(tab.url || '')) throw new Error('Open a regular webpage first. Browser settings, the web store, and other protected pages cannot use area or scrolling capture.');
+    let injection;
+    if (mode !== 'visible') {
+      try { [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/content.js'] }); }
+      catch { /* The browser can allow visible capture even when it blocks scripts. */ }
+    }
     if (jobs.has(tab.id)) throw new Error('A capture is already running on this page. Press Escape to cancel it.');
-    try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/content.js'] }); }
-    catch { throw new Error('This page blocks capture tools. Try a regular webpage, or enable file access for a local file.'); }
-    if (message.mode === 'area') {
-      const result = await content(tab.id, 'area-start');
+    if (mode === 'area' && injection) {
+      const result = await content(tab.id, 'area-start', {}, injection.documentId);
       if (!result.ok) throw new Error(result.error);
       return {};
     }
-    const job = { cancelled: false };
-    jobs.set(tab.id, job);
-    if (message.mode === 'full') { void fullPage(tab, job); return {}; }
-    let handoff;
-    try {
-      await content(tab.id, 'finish');
-      const result = await engine('image', { image: await capture(tab.id, tab.windowId), name: filename() });
-      handoff = result.id;
-      check(job);
-      await openEditor(result.id);
+    if (mode === 'full' && !injection?.result) {
+      const url = tab.url || '';
+      if (!injection && /^file:.*\.pdf(?:[?#]|$)/i.test(url)) throw new Error(pdfFileHelp);
+      if (!injection && url.startsWith('file:')) throw new Error('Enable Allow access to file URLs in the extension details to capture a local file.');
+      if (!injection || !/^(https?|file):/.test(url)) throw new Error(scrollingAccessError);
+      const result = await content(tab.id, 'full-prepare', { keepFrame: message.keepFrame !== false }, injection.documentId);
+      if (!result.ok) throw new Error(result.error);
       return {};
-    } catch (error) { if (handoff) await engine('discard', { id: handoff }).catch(() => {}); throw error; }
-    finally { jobs.delete(tab.id); }
+    }
+    return captureImage(tab, mode === 'full' ? { kind: 'pdf', documentId: injection.documentId }
+      : { kind: mode === 'area' ? 'crop' : 'visible' });
+  }
+  if (message.type === 'full-capture') {
+    if (!sender.tab || sender.frameId !== 0 || !sender.documentId || !Number.isSafeInteger(message.request)) {
+      throw new Error('Invalid full-page capture request.');
+    }
+    const job = beginCapture(sender.tab, { request: message.request, documentId: sender.documentId });
+    void fullPage(sender.tab, job);
+    return {};
   }
   if (message.type === 'area-action') {
     if (!sender.tab || sender.frameId !== 0 || !['copy', 'capture'].includes(message.action)) throw new Error('Invalid selection request.');
-    if (jobs.has(sender.tab.id)) throw new Error('Another capture is in progress.');
-    const job = { cancelled: false };
-    jobs.set(sender.tab.id, job);
-    let handoff;
-    try {
-      const image = await capture(sender.tab.id, sender.tab.windowId);
-      check(job);
-      const result = await engine('image', { image, rect: message.rect, viewport: message.viewport, copy: message.action === 'copy', name: filename() });
-      handoff = result.id;
-      check(job);
-      if (message.action === 'capture') await openEditor(result.id);
-      return message.action === 'copy' ? { image: result.image } : {};
-    } catch (error) { if (handoff) await engine('discard', { id: handoff }).catch(() => {}); throw error; }
-    finally { jobs.delete(sender.tab.id); }
+    const { action, rect, viewport } = message;
+    return captureImage(sender.tab, { kind: 'area', action, rect, viewport });
   }
-  if (message.type === 'cancel') { if (sender.tab) { const job = jobs.get(sender.tab.id); if (job) job.cancelled = true; } return {}; }
+  if (message.type === 'cancel') {
+    const job = jobs.get(sender.tab?.id);
+    if (job && (!job.documentId || (sender.documentId === job.documentId && message.request === job.request))) job.cancelled = true;
+    return {};
+  }
   if (message.type === 'editor-take') {
     if (!sender.tab || new URL(sender.url).pathname !== '/editor.html' || !sender.url.startsWith(chrome.runtime.getURL('editor.html'))) throw new Error('Invalid editor session.');
     return engine('take', { id: message.id, tabId: sender.tab.id });

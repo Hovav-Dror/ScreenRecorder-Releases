@@ -1,76 +1,61 @@
 import { mountIcons } from './icons.js';
 mountIcons();
-const recordButton = document.querySelector('#record');
-const stopButton = document.querySelector('#stop-recording');
+
+const record = document.querySelector('#record');
+const stop = document.querySelector('#stop-recording');
 const status = document.querySelector('#status');
-let recorderPhase = 'idle', stopPending = false, phaseRequest = 0;
+const keepFrame = document.querySelector('#keep-frame');
+const preference = 'keep-header-and-sidebar';
+try { keepFrame.checked = localStorage.getItem(preference) !== 'false'; }
+catch { /* Preferences can be disabled. */ }
+keepFrame.onchange = () => {
+  try { localStorage.setItem(preference, String(keepFrame.checked)); }
+  catch { /* Still applies to this capture. */ }
+};
 
-function renderRecorder() {
-  const active = ['recording', 'paused', 'stopping'].includes(recorderPhase);
-  const finishing = stopPending || recorderPhase === 'stopping';
-  stopButton.hidden = !active;
-  stopButton.disabled = finishing;
-  stopButton.querySelector('strong').textContent = finishing ? 'Finishing recording…' : 'Stop recording';
-  stopButton.querySelector('small').textContent = recorderPhase === 'paused' ? 'Recording paused' : 'Recording in progress';
-  recordButton.hidden = active;
-  recordButton.querySelector('strong').textContent = recorderPhase === 'preview' ? 'Open video preview' : 'Record a video';
-  recordButton.querySelector('small').textContent = recorderPhase === 'preview' ? 'Play, trim, or save your recording' : 'Choose a tab, window, or screen';
+let phase, pending = false;
+function render() {
+  const active = ['recording', 'paused', 'stopping'].includes(phase);
+  record.hidden = active;
+  stop.hidden = !active;
+  record.querySelector('strong').textContent = phase === 'preview' ? 'Open video preview' : 'Record a video';
+  stop.querySelector('small').textContent = phase === 'paused' ? 'Recording paused' : 'Recording in progress';
+  stop.querySelector('strong').textContent = phase === 'stopping' ? 'Finishing recording…' : 'Stop recording';
+  for (const control of document.querySelectorAll('button, input')) control.disabled = pending;
+  stop.disabled = pending || phase === 'stopping';
 }
 
-async function refreshRecorder() {
-  const request = ++phaseRequest;
-  const result = await chrome.runtime.sendMessage({ target: 'background', type: 'get-recorder-phase' }).catch(() => null);
-  if (request !== phaseRequest || !result?.ok || !result.phase) return;
-  recorderPhase = result.phase;
-  renderRecorder();
-}
+const send = (type, data = {}) => chrome.runtime.sendMessage({ target: 'background', type, ...data });
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL('recorder.html') &&
-    message?.target === 'background' && message.type === 'recorder-status') void refreshRecorder();
+      message?.target === 'background' && message.type === 'recorder-status') {
+    phase = message.phase;
+    render();
+  }
 });
-void refreshRecorder();
+send('get-recorder-phase').then(initial => {
+  if (initial?.ok && !phase) { phase = initial.phase; render(); }
+}).catch(() => {});
 
-stopButton.onclick = async () => {
-  stopPending = true;
+document.querySelector('main').onclick = async event => {
+  const button = event.target.closest('button');
+  if (!button || pending) return;
+  pending = true;
   status.textContent = '';
-  renderRecorder();
+  render();
   try {
-    const result = await chrome.runtime.sendMessage({ target: 'background', type: 'stop-recording' });
-    if (!result?.ok) throw new Error(result?.error || 'Could not stop the recording.');
+    if (button.id === 'annotate') {
+      await chrome.tabs.create({ url: chrome.runtime.getURL('editor.html') });
+    } else {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const type = button.dataset.mode ? 'start' : button === stop ? 'stop-recording' : 'open-recorder';
+      const result = await send(type, { mode: button.dataset.mode, tabId: tab?.id, keepFrame: keepFrame.checked });
+      if (!result?.ok) throw new Error(result?.error || 'Could not start. Reopen ScreenRecorder and try again.');
+    }
     window.close();
   } catch (error) {
     status.textContent = error.message;
-    await refreshRecorder();
-  } finally {
-    stopPending = false;
-    renderRecorder();
+    pending = false;
+    render();
   }
 };
-recordButton.onclick = async () => {
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const result = await chrome.runtime.sendMessage({ target: 'background', type: 'open-recorder', tabId: tab?.id });
-    if (!result?.ok) throw new Error(result?.error || 'Could not open the recorder.');
-    window.close();
-  } catch (error) { status.textContent = error.message; }
-};
-document.querySelector('#annotate').onclick = async () => {
-  await chrome.tabs.create({ url: chrome.runtime.getURL('editor.html') });
-  window.close();
-};
-for (const button of document.querySelectorAll('[data-mode]')) {
-  button.addEventListener('click', async () => {
-    document.querySelectorAll('button').forEach(b => b.disabled = true);
-    status.textContent = '';
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const result = await chrome.runtime.sendMessage({ target: 'background', type: 'start', mode: button.dataset.mode, tabId: tab.id });
-      if (!result?.ok) throw new Error(result?.error || 'Could not start the screenshot.');
-      window.close();
-    } catch (error) {
-      status.textContent = error.message;
-      document.querySelectorAll('button').forEach(b => b.disabled = false);
-      renderRecorder();
-    }
-  });
-}

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ScreenRecorder — Screenshots & Video",
-  "version": "0.3.1",
+  "version": "0.3.5",
   "description": "Capture and annotate screenshots, or record a tab, window, or screen. Edit and export locally.",
   "minimum_chrome_version": "116",
   "icons": {

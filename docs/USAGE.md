@@ -1,115 +1,105 @@
 # ScreenRecorder usage guide
 
-See the [README](../README.md) to install the extension and try your first
-capture.
+[Install ScreenRecorder and take a first screenshot](../README.md).
 
-## Select an area with the keyboard
+## Select an area
 
-In **Selected area** mode, focus **Select entire viewport** and press Enter to
-create a selection. Use the arrow keys to move it and Alt + arrow keys to resize
-it. Hold Shift for a larger step. Press Tab to reach **Copy**, **Capture**, or
-**Cancel**. Press Escape to dismiss the selection.
+To capture more than one screen, start dragging a box and keep the mouse
+button down. Scroll up or down with the wheel, trackpad, or Page Up and
+Page Down. Release at the far edge, then choose **Copy** or **Capture**.
+You can also drag a corner and scroll to extend an existing box.
 
-Quick **Copy** uses the webpage's clipboard and requires a secure context, such
-as HTTPS or localhost. If copying fails, the selection stays open. You can retry
-or select **Capture** and use **Copy image** in the editor.
+After you release, scrolling lets you review the box without changing its
+size. Keep the tab active while ScreenRecorder stitches the image. It returns
+to where you were when you chose Copy or Capture. On a fixed dashboard, you can
+scroll a list before drawing. If you start dragging in the header or margin,
+move into the list and scroll. The box snaps to the list and excludes the
+fixed controls. The panel must fit on screen. To capture the entire panel, use **Full page**.
+
+### Keyboard controls
+
+Choose **Selected area**. Drag a box or press Enter on **Select entire viewport**.
+Move it with the arrow keys, resize with Alt + arrows, and hold Shift for a
+larger step. With the box focused, use ⌘/Ctrl + C to copy or Enter to edit.
+Tab reaches **Copy**, **Capture** and **Cancel**. Escape cancels.
+
+Quick copy requires a secure page such as HTTPS or localhost. If it fails,
+choose **Capture**, then **Copy image** in the editor. On protected browser
+pages, **Selected area** opens the visible image with **Crop** selected.
 
 ## Capture a scrolling page
 
-**Full page** measures the document when capture starts. It can capture up to
-30,000 pixels per side, 64 megapixels, or 60 tiles. Use **Visible part** or
-**Selected area** if the page is too large.
+**Full page** starts automatically for one scroll area. For several areas,
+click a panel or choose it in **Scroll area**, then click **Capture**. **Full
+page (all panels)** expands all detected panels. Side-by-side panels keep
+their columns. Nested or overlapping panels appear in separate sections.
 
-The extension scrolls the main document. It might miss content in nested
-scrolling panels, cross-origin frames, lists that only render visible items,
-or sections that load or change while the page scrolls. Fixed and sticky
-elements appear in the first tile. Use **Cancel** or Escape to stop the capture;
-the extension restores the original scroll position and page styles.
+**Keep header and sidebar** controls the surrounding page for one panel.
+Change the default in the toolbar menu or override it in the panel chooser.
+Cancel with Escape to restore your place.
+
+- Limits are 30,000 pixels per side, 64 megapixels and 60 tiles. If the page
+  exceeds a limit, capture one panel or a smaller area.
+- Check both ends of long lists. Rows loaded only while scrolling, changing
+  content and frames from other sites may be incomplete. Fixed elements can
+  appear in the first tile. Keep the tab active and its size and zoom unchanged.
+- For a PDF in its own tab, **Full page** stacks up to 60 pages in one image.
+  If it fails, save the PDF and choose **Open image or PDF**.
+- On browser settings pages, use **Visible part**. For local HTML, enable
+  **Allow access to file URLs** in the extension details.
 
 ## Work in the editor
 
-- **Open image**, **Paste image**, drag and drop, and Command/Ctrl + V can import
-  PNG, JPEG, WebP, or GIF images. GIF imports the first frame. Use a file of
-  32 MiB or less within the screenshot pixel limits. Importing another image
-  into an active editor opens a separate tab.
-- **Crop** previews the crop until you choose **Apply crop**. **Resize**
-  changes the exported dimensions, while zoom changes your view. Cropping and
-  resizing preserve editable annotations, and you can undo both.
-- Add arrows, lines, shapes, text, pen marks, and brush or area highlights.
-  Hold Shift for square rectangles, circular ellipses, or snapped arrows and
-  lines. Choose **Select** or use **Select annotation** to edit existing marks.
-  Double-click text with **Select**, or choose **Edit text** in the properties
-  panel.
-- Use **Hand** or hold Space to pan. Use **1:1** for actual size or **Fit** to see
-  the whole image. Open **Keyboard shortcuts** for more controls.
-- Use **Redact** for an opaque cover in the exported image. **Blur** is for
-  softening details that don't need redaction.
+- Open or drop a PNG, JPEG, WebP, GIF (first frame) or PDF up to 32 MiB.
+  Paste an image with ⌘/Ctrl + V. A second import opens a new editor tab.
+- **Crop** previews the area. **Apply crop**, **Copy image** or **Save image**
+  keeps it. Cancel the crop to keep the full image. **Resize** changes the
+  file dimensions. Zoom only changes your view. Use **Hand** or Space to pan.
+- Use **Select** or the annotation list to edit a mark. Double-click text to
+  edit it. Shift constrains shapes and lines. Press **?** for shortcuts.
+- Cover private text with **Redact**, leaving a margin around it. Inspect the
+  exported image before sharing. **Blur** softens detail and can leave words
+  readable. You can undo a mask or crop while the editor remains open.
 
 ## Record part of a tab
 
-1. In the recorder, set **Record** to **Rectangle in a tab**.
-2. For **This tab**, choose **Select rectangle in this tab**. For **Browser
-   sharing prompt**, choose **Choose tab & select rectangle**, then select a
-   browser tab in the chooser.
-3. Drag over the area in the live preview, then choose **Use rectangle &
-   start**. To select with the keyboard, use **Select whole preview**, the
-   arrow keys to move, and Alt + arrow keys to resize. Hold Shift for a larger
-   step. Choose **Cancel** or press Escape to release the source before
-   recording.
-
-The rectangle stays fixed in the viewport as you scroll. Keep the source size
-and zoom unchanged. If the captured video dimensions change, the recorder stops
-and keeps the clip so far. Enabled tab audio includes audio from the whole tab.
+Choose **This tab** or pick a browser tab through **Browser sharing prompt**.
+Select the rectangle option, drag on the live preview and choose **Use rectangle
+& start**. The same arrow keys work after **Select whole preview**. Escape
+cancels. The box stays in place as the page scrolls. A change in video dimensions
+stops capture. Shared audio covers the whole tab.
 
 ## Set recording options
 
-- **Countdown** defaults to three seconds. Choose five or ten seconds for more
-  time, or choose **Off · start at once**. With **This tab**, the countdown
-  appears on the captured tab and clears before the recording starts. With
-  **Browser sharing prompt**, it appears in the recorder. **Countdown beeps**
-  enables sound cues; shared system audio can pick them up.
-- **Quality** defaults to up to 1080p at 30 frames per second. Choose
-  **720p · Smaller file** to reduce file size. Resolution and frame rate depend
-  on the source and browser.
-- **Microphone** may trigger a permission prompt. If access is denied, the
-  recorder releases the capture so you can retry. The browser or operating
-  system may also require screen recording permission. The recorder tells you
-  if you requested shared audio and the browser didn't provide it.
-- **Pause** stops adding frames, but screen and microphone sharing stay connected
-  until you stop or discard. Select **Stop recording** in the ScreenRecorder
-  toolbar popup or recorder tab to release the sources and open a temporary
-  preview. **Discard** releases the temporary clip.
+The default is WebM at up to 720p and 10 fps with a three-second countdown.
+For smoother motion or fine text, choose 1080p at 30 fps. Check the end of
+the clip on a busy computer. MP4 appears when the browser can encode it.
+The browser sharing prompt puts the countdown in the recorder tab.
 
-The 10-minute and approximate 256 MB limits depend on browser timers and
-delivery of encoded video data. Stop and save before putting the computer to
-sleep.
+Microphone, shared audio and countdown sounds start off. Audio availability
+depends on the browser, source and OS. **Pause** keeps inputs connected.
+**Stop recording** releases them and opens the preview. **Discard** clears it.
+Save before sleep or the session limit of 10 minutes including pauses, or
+roughly 256 MB.
 
 ## Trim a recording before saving
 
-1. Choose **Stop recording** to open the preview.
-2. Under **Trim video**, move **Start** to cut the beginning, **End** to cut the
-   ending, or both to keep a section in the middle. You can also seek in the
-   preview and choose **Set start to playhead** or **Set end to playhead**.
-3. Choose **Play selection** to check the clip, then **Save trimmed video**.
-   Keep the recorder tab active while it saves. This can take about as long as
-   the selected clip.
-
-The saved clip keeps the recording format and any recorded audio. The original
-stays in the preview. Choose **Reset trim** to save the whole recording.
+Move **Start** and **End** or set them at the playhead. Choose **Play selection**,
+then **Save trimmed video**. Keep this tab active. Export can take as long as
+the selected clip. **Reset trim** returns to the original.
 
 ## Local data and permissions
 
-The extension bundles all its assets and works offline. There is no server,
-account, analytics, upload, or capture history. Unsaved images, annotations,
-and recordings stay in memory for the current session. Closing or reloading an
-editor or recorder, reloading the extension, or restarting the browser clears
-unsaved work.
+Closing or reloading an editor or recorder loses unsaved work. The extension
+keeps the header preference locally and has no capture history. Clipboard and
+downloaded copies remain under your control. Capturing an open PDF can request
+the document again from its original site. No capture is uploaded.
 
-| Permission | Why the extension uses it |
+| Permission | Purpose |
 | --- | --- |
-| `activeTab` | Get temporary access to the tab where you invoke the extension. |
-| `scripting` | Add the screenshot controls and the recording countdown to that tab. |
-| `offscreen` | Process screenshot images in a hidden local document. |
-| `clipboardWrite` | Copy an image when you request it. |
-| `clipboardRead` (optional) | Read an image when you choose **Paste image**. Keyboard paste works without this permission. |
-| `tabCapture` (optional) | Record the tab where you opened the extension. Requested when you start **This tab** recording. |
+| `activeTab` | Temporary access to the tab where you opened the extension. |
+| `scripting` | Selection, scrolling and the source countdown. |
+| `offscreen` | Process screenshots in a hidden local document. |
+| `clipboardWrite` | Copy the chosen image. |
+| `clipboardRead` (optional) | Read an image for **Paste image**. Keyboard paste works without it. |
+| `tabCapture` (optional) | Record **This tab** when requested. |

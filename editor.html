@@ -7,15 +7,14 @@
 <body>
   <header class="app-header">
     <div class="brand"><span class="brand-mark" data-icon="capture"></span><span>ScreenRecorder</span></div>
-    <div class="document-title"><span class="local-dot"></span><span>Image editor</span><span class="session-label">Local session</span></div>
     <div class="header-actions">
-      <button id="open" class="quiet" aria-label="Open image" title="Open an image file"><i data-icon="open"></i><span>Open image</span></button>
+      <button id="open" class="quiet" aria-label="Open image or PDF" title="Open an image or PDF file"><i data-icon="open"></i><span>Open image or PDF</span></button>
       <button id="paste" class="quiet" aria-label="Paste image" title="Paste an image from the clipboard"><i data-icon="paste"></i><span>Paste image</span></button>
       <span class="divider"></span>
       <button id="copy" class="secondary" title="Copy image (⌘/Ctrl C)" disabled><i data-icon="copy"></i><span>Copy image</span></button>
       <button id="save" class="primary" title="Save image (⌘/Ctrl S)" disabled><i data-icon="save"></i><span>Save image</span></button>
       <button id="help" class="icon-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><i data-icon="help"></i></button>
-      <button id="done" class="done-button" title="Close this tab and end the session"><i data-icon="check"></i><span>Done</span></button>
+      <button id="done" class="done-button" title="Close this editor tab"><i data-icon="check"></i><span>Done</span></button>
     </div>
   </header>
   <nav class="editing-bar" aria-label="Editing controls">
@@ -37,8 +36,8 @@
       <button data-tool="pen" data-key="p" title="Freehand pen (P)"><i data-icon="pen"></i><span>Pen</span></button>
       <button data-tool="highlight" data-key="h" title="Highlighter (H)"><i data-icon="highlight"></i><span>Highlight</span></button>
       <span class="divider"></span>
-      <button data-tool="blur" data-key="b" title="Blur (B)"><i data-icon="blur"></i><span>Blur</span></button>
-      <button data-tool="redact" data-key="d" title="Solid redaction (D)"><i data-icon="redact"></i><span>Redact</span></button>
+      <button data-tool="redact" data-key="d" title="Hide sensitive details with an opaque block (D)"><i data-icon="redact"></i><span>Redact</span></button>
+      <button data-tool="blur" data-key="b" title="Blur for a visual effect (B)"><i data-icon="blur"></i><span>Blur</span></button>
     </div>
     <button id="clear" class="clear-button" aria-label="Clear all annotations" disabled title="Remove all annotations; undo is available"><i data-icon="clear"></i><span>Clear all</span></button>
   </nav>
@@ -46,16 +45,15 @@
     <section class="workspace" aria-label="Image workspace">
       <div id="viewport">
         <div id="empty">
-          <div class="empty-art" data-icon="open"></div><div class="eyebrow">YOUR IMAGE. YOUR DEVICE.</div>
-          <h1>Start with an image</h1><p id="empty-message">Capture a page, drop an image here, or paste one from your clipboard.</p>
-          <div class="empty-actions"><button id="empty-open" class="primary"><i data-icon="open"></i>Open image</button><button id="empty-paste" class="secondary"><i data-icon="paste"></i>Paste image</button></div>
-          <p class="empty-note">PNG, JPEG, WebP, or GIF · You can also press <kbd>⌘ / Ctrl</kbd> <kbd>V</kbd></p>
+          <h1>Start with an image</h1><p id="empty-message">Drop an image or PDF here, or paste an image.</p>
+          <div class="empty-actions"><button id="empty-open" class="primary"><i data-icon="open"></i>Open image or PDF</button><button id="empty-paste" class="secondary"><i data-icon="paste"></i>Paste image</button></div>
+          <p class="empty-note">Paste with <kbd>⌘ / Ctrl</kbd> <kbd>V</kbd></p>
         </div>
         <div id="surface" hidden><canvas id="image" aria-label="Editable image. Choose a tool to annotate. Space drags the view; Shift constrains shapes and lines." tabindex="0"></canvas><canvas id="interaction" aria-hidden="true"></canvas></div>
-        <div id="drop-zone" hidden>Drop an image to start a new editing session</div>
+        <div id="drop-zone" hidden>Drop an image or PDF to start a new editing session</div>
       </div>
       <footer>
-        <span id="dimensions">No image</span><span id="status" role="status" aria-live="polite">Ready when you are</span>
+        <span id="dimensions">No image</span><span id="status" role="status" aria-live="polite"></span>
         <div class="zoom" aria-label="Image zoom">
           <button id="zoom-out" class="icon-button" aria-label="Zoom out" title="Zoom out (−)"><i data-icon="minus"></i></button>
           <label class="zoom-value"><span class="sr-only">Zoom percentage</span><input id="zoom" type="number" min="1" max="800" value="100" aria-label="Zoom percentage"><span>%</span></label>
@@ -65,40 +63,38 @@
       </footer>
     </section>
     <aside class="inspector" aria-label="Image and annotation properties">
-      <section class="document-card"><div class="eyebrow">IMAGE</div><div class="document-row"><strong id="image-size">No image open</strong><button id="resize" class="text-button" disabled><i data-icon="resize"></i>Resize</button></div><p id="annotation-count">Everything stays on this device.</p></section>
+      <section class="document-card"><div class="document-row"><strong id="image-size">No image open</strong><button id="resize" class="text-button" disabled><i data-icon="resize"></i>Resize</button></div><p id="annotation-count">Everything stays on this device.</p></section>
       <section class="properties">
         <div class="properties-heading"><h2 id="tool-name">Select</h2><span id="property-mode">Tool defaults</span></div>
-        <p class="tool-description" id="tool-description">Select an annotation to change its appearance.</p>
+        <p class="tool-description" id="tool-description">Choose a drawing tool or select a mark.</p>
         <div id="selection-picker-group" class="field-group" hidden><label for="annotation-list">Select annotation</label><select id="annotation-list"><option value="">None selected</option></select></div>
-        <div id="highlight-options" class="field-group" hidden><label for="highlight-mode">Highlight mode</label><select id="highlight-mode"><option value="brush">Brush · draw a stroke</option><option value="area">Area · drag a region</option></select></div>
-        <div id="arrow-options" class="field-group" hidden><label for="arrow-style">Arrow style</label><select id="arrow-style"><option value="open">Open arrow ↗</option><option value="solid">Filled arrow ➤</option><option value="double">Double-ended ↔</option><option value="curved">Curved arrow ⤴</option></select></div>
-        <div id="color-options" class="field-group" hidden>
+        <div id="highlight-options" data-property="highlightMode" class="field-group" hidden><label for="highlight-mode">Highlight mode</label><select id="highlight-mode"><option value="brush">Brush · draw a stroke</option><option value="area">Area · drag a region</option></select></div>
+        <div id="arrow-options" data-property="arrowStyle" class="field-group" hidden><label for="arrow-style">Arrow style</label><select id="arrow-style"><option value="open">Open arrow ↗</option><option value="solid">Filled arrow ➤</option><option value="double">Double-ended ↔</option><option value="curved">Curved arrow ⤴</option></select></div>
+        <div id="color-options" data-property="color" class="field-group" hidden>
           <label for="color-hex">Color</label><div id="palette" class="palette" role="group" aria-label="Color palette"></div>
           <div class="color-field"><input id="color" type="color" value="#6366f1" aria-label="Custom color"><input id="color-hex" value="#6366F1" maxlength="7" pattern="#[0-9a-fA-F]{6}" aria-label="Color hex code" spellcheck="false"></div>
         </div>
-        <div id="stroke-options" class="field-group" hidden><label for="stroke">Stroke width <span id="stroke-unit">px</span></label><div class="range-field"><input id="stroke" type="range" min="1" max="80" value="4"><input id="stroke-number" type="number" min="1" max="80" value="4" aria-label="Stroke width in pixels"></div></div>
-        <div id="dash-options" class="field-group" hidden><label for="dash">Line style</label><select id="dash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></div>
-        <div id="fill-options" class="field-group" hidden>
+        <div id="stroke-options" data-property="stroke" class="field-group" hidden><label for="stroke">Stroke width <span id="stroke-unit">px</span></label><div class="range-field"><input id="stroke" type="range" min="1" max="80" value="4"><input id="stroke-number" type="number" min="1" max="80" value="4" aria-label="Stroke width in pixels"></div></div>
+        <div id="dash-options" data-property="dash" class="field-group" hidden><label for="dash">Line style</label><select id="dash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></div>
+        <div id="fill-options" data-property="fill" class="field-group" hidden>
           <label class="checkbox-label"><input id="fill" type="checkbox">Fill shape</label>
           <div id="fill-fields" hidden><label for="fill-color-hex">Fill color</label><div class="color-field"><input id="fill-color" type="color" value="#6366f1" aria-label="Custom fill color"><input id="fill-color-hex" value="#6366F1" maxlength="7" pattern="#[0-9a-fA-F]{6}" aria-label="Fill color hex code" spellcheck="false"></div><label for="fill-opacity">Fill opacity <output id="fill-opacity-value">20%</output></label><input id="fill-opacity" type="range" min="0" max="100" value="20"></div>
         </div>
-        <div id="opacity-options" class="field-group" hidden><label for="opacity">Opacity <output id="opacity-value">100%</output></label><input id="opacity" type="range" min="5" max="100" value="100"></div>
-        <div id="text-options" class="field-group" hidden><label for="font-family">Font</label><select id="font-family"><option value="Arial">Sans serif · Arial</option><option value="Georgia">Serif · Georgia</option><option value="monospace">Monospace</option></select><div class="two-fields"><label>Size<input id="font-size" type="number" min="8" max="300" value="32"></label><label>Weight<select id="font-weight"><option value="normal">Regular</option><option value="bold">Bold</option></select></label></div><button id="edit-text" class="secondary full-width" hidden>Edit text</button></div>
-        <div id="blur-options" class="field-group" hidden><label for="blur-strength">Blur strength <output id="blur-value">12 px</output></label><input id="blur-strength" type="range" min="4" max="40" value="12"></div>
-        <div id="crop-options" class="field-group" hidden><p>Drag a crop on the image. Hold Shift for a square.</p><div class="two-buttons"><button id="apply-crop" class="primary" disabled>Apply crop</button><button id="cancel-crop" class="secondary" disabled>Cancel</button></div><button id="reset-crop" class="text-button full-width">Reset crop</button></div>
+        <div id="opacity-options" data-property="opacity" class="field-group" hidden><label for="opacity">Opacity <output id="opacity-value">100%</output></label><input id="opacity" type="range" min="5" max="100" value="100"></div>
+        <div id="text-options" data-property="fontSize" class="field-group" hidden><label for="font-family">Font</label><select id="font-family"><option value="Arial">Sans serif · Arial</option><option value="Georgia">Serif · Georgia</option><option value="monospace">Monospace</option></select><div class="two-fields"><label>Size<input id="font-size" type="number" min="8" max="300" value="32"></label><label>Weight<select id="font-weight"><option value="normal">Regular</option><option value="bold">Bold</option></select></label></div><button id="edit-text" class="secondary full-width" hidden>Edit text</button></div>
+        <div id="blur-options" data-property="blur" class="field-group" hidden><label for="blur-strength">Blur strength <output id="blur-value"></output></label><input id="blur-strength" type="range" min="4" max="40"></div>
+        <div id="crop-options" class="field-group" hidden><div class="two-buttons"><button id="apply-crop" class="primary" disabled>Apply crop</button><button id="cancel-crop" class="secondary" disabled>Cancel</button></div><button id="reset-crop" class="text-button full-width">Reset crop</button></div>
         <div id="object-actions" class="field-group" hidden><div class="two-buttons"><button id="duplicate" class="secondary"><i data-icon="duplicate"></i>Duplicate</button><button id="delete" class="secondary"><i data-icon="clear"></i>Delete</button></div><div class="two-buttons layer-actions"><button id="backward" title="Move back one layer"><i data-icon="backward"></i>Backward</button><button id="forward" title="Move forward one layer"><i data-icon="forward"></i>Forward</button></div></div>
-        <p class="inspector-tip" id="inspector-tip">Tip: hold Space to pan, even while drawing.</p>
       </section>
-      <div class="privacy-note"><span class="local-dot"></span>No uploads. No saved history.</div>
     </aside>
   </main>
-  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-  <dialog id="text-dialog"><form method="dialog"><h2 id="text-dialog-title">Add text</h2><label for="text-input">Text</label><textarea id="text-input" rows="4" maxlength="2000" required></textarea><p>Use a new line for multiline text.</p><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button value="add" class="primary">Apply text</button></div></form></dialog>
-  <dialog id="save-dialog"><form method="dialog"><h2>Save your image</h2><label for="filename">Filename</label><input id="filename" required maxlength="180"><label for="format">Format</label><select id="format"><option value="png">PNG · lossless</option><option value="jpeg">JPEG · smaller file</option></select><p>Saved to your browser’s download location.</p><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button value="save" class="primary">Save image</button></div></form></dialog>
-  <dialog id="resize-dialog"><form method="dialog"><h2>Resize image</h2><p>Change the output size. Your annotations stay editable.</p><div class="two-fields"><label>Width (px)<input id="resize-width" type="number" min="1" max="30000" required></label><label>Height (px)<input id="resize-height" type="number" min="1" max="30000" required></label></div><label class="checkbox-label"><input id="lock-ratio" type="checkbox" checked>Keep aspect ratio</label><label for="resize-preset">Scale current size</label><select id="resize-preset"><option value="1">100%</option><option value=".25">25%</option><option value=".5">50%</option><option value=".75">75%</option><option value="1.5">150%</option><option value="2">200%</option></select><p id="resize-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="apply-resize" value="resize" class="primary">Resize image</button></div></form></dialog>
-  <dialog id="clear-dialog"><form method="dialog"><h2>Clear all annotations?</h2><p>Your image, crop, and output size will stay as they are. You can undo this action.</p><div class="dialog-actions"><button value="cancel">Keep annotations</button><button value="clear" class="danger">Clear annotations</button></div></form></dialog>
-  <dialog id="done-dialog"><form method="dialog"><h2>Close without saving?</h2><p>This image and its annotations have not been copied or saved since your last change. Closing the editor discards them.</p><div class="dialog-actions"><button value="cancel" class="primary">Keep editing</button><button value="close" class="danger">Close without saving</button></div></form></dialog>
-  <dialog id="help-dialog"><form method="dialog"><h2>Keyboard shortcuts</h2><dl class="shortcuts"><dt>Undo / redo</dt><dd>⌘ / Ctrl Z · Shift Z</dd><dt>Select / hand / crop</dt><dd>V · G · C</dd><dt>Arrow / line / shapes</dt><dd>A · L · R · E</dd><dt>Text / pen / highlight</dt><dd>T · P · H</dd><dt>Blur / redact</dt><dd>B · D</dd><dt>Move / resize annotation</dt><dd>Arrows · Alt + arrows</dd><dt>Larger step / constrain drawing</dt><dd>Shift</dd><dt>Pan / zoom</dt><dd>Hold Space · ⌘ / Ctrl + wheel</dd><dt>Fit / actual size</dt><dd>⌘ / Ctrl 0 · 1</dd><dt>Duplicate / delete</dt><dd>⌘ / Ctrl D · Delete</dd><dt>Apply / cancel crop</dt><dd>Enter · Escape</dd><dt>Copy / save image</dt><dd>⌘ / Ctrl C · S</dd><dt>Paste image</dt><dd>⌘ / Ctrl V</dd></dl><div class="dialog-actions"><button class="primary">Done</button></div></form></dialog>
+  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.pdf" hidden>
+  <dialog closedby="any" id="text-dialog"><form method="dialog"><h2 id="text-dialog-title">Add text</h2><label for="text-input">Text</label><textarea id="text-input" rows="4" maxlength="2000" required></textarea><p>Use a new line for multiline text.</p><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button value="add" class="primary">Apply text</button></div></form></dialog>
+  <dialog closedby="any" id="save-dialog"><form method="dialog"><h2>Save your image</h2><label for="filename">Filename</label><input id="filename" required maxlength="180"><label for="format">Format</label><select id="format"><option value="png">PNG · lossless</option><option value="jpeg">JPEG · smaller file</option></select><p>Saved to your browser’s download location.</p><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button value="save" class="primary">Save image</button></div></form></dialog>
+  <dialog closedby="any" id="resize-dialog"><form method="dialog"><h2>Resize image</h2><p>Change the output size. Your annotations stay editable.</p><div class="two-fields"><label>Width (px)<input id="resize-width" type="number" min="1" max="30000" required></label><label>Height (px)<input id="resize-height" type="number" min="1" max="30000" required></label></div><label class="checkbox-label"><input id="lock-ratio" type="checkbox" checked>Keep aspect ratio</label><label for="resize-preset">Scale current size</label><select id="resize-preset"><option value="1">100%</option><option value=".25">25%</option><option value=".5">50%</option><option value=".75">75%</option><option value="1.5">150%</option><option value="2">200%</option></select><p id="resize-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="apply-resize" value="resize" class="primary">Resize image</button></div></form></dialog>
+  <dialog closedby="any" id="clear-dialog"><form method="dialog"><h2>Clear all annotations?</h2><p>Your image, crop, and output size will stay as they are. You can undo this action.</p><div class="dialog-actions"><button value="cancel">Keep annotations</button><button value="clear" class="danger">Clear annotations</button></div></form></dialog>
+  <dialog closedby="any" id="done-dialog"><form method="dialog"><h2>Close without saving?</h2><p>This image and its annotations have not been copied or saved since your last change. Closing the editor discards them.</p><div class="dialog-actions"><button value="cancel" class="primary">Keep editing</button><button value="close" class="danger">Close without saving</button></div></form></dialog>
+  <dialog closedby="any" id="help-dialog"><form method="dialog"><h2>Keyboard shortcuts</h2><dl class="shortcuts"><dt>Undo / redo</dt><dd>⌘ / Ctrl Z · Shift Z</dd><dt>Select / hand / crop</dt><dd>V · G · C</dd><dt>Arrow / line / shapes</dt><dd>A · L · R · E</dd><dt>Text / pen / highlight</dt><dd>T · P · H</dd><dt>Blur / redact</dt><dd>B · D</dd><dt>Move / resize annotation</dt><dd>Arrows · Alt + arrows</dd><dt>Larger step / constrain drawing</dt><dd>Shift</dd><dt>Pan / zoom</dt><dd>Hold Space · ⌘ / Ctrl + wheel</dd><dt>Fit / actual size</dt><dd>⌘ / Ctrl 0 · 1</dd><dt>Duplicate / delete</dt><dd>⌘ / Ctrl D · Delete</dd><dt>Apply / cancel crop</dt><dd>Enter · Escape</dd><dt>Copy / save image</dt><dd>⌘ / Ctrl C · S</dd><dt>Paste image</dt><dd>⌘ / Ctrl V</dd></dl><div class="dialog-actions"><button class="primary">Done</button></div></form></dialog>
   <script type="module" src="src/editor.js"></script>
 </body>
 </html>

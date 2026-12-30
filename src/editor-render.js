@@ -12,11 +12,60 @@ function head(context, tip, angle, size, solid) {
   context.lineTo(tip.x - size * Math.cos(angle + Math.PI / 6), tip.y - size * Math.sin(angle + Math.PI / 6));
   if (solid) { context.closePath(); context.fill(); } else context.stroke();
 }
+function drawMask(context, object, canvas, crop) {
+  const region = bounds(object);
+  if (region.w === 0 || region.h === 0) return;
+  const sx = canvas.width / crop.w, sy = canvas.height / crop.h;
+  const left = Math.max(0, Math.floor((region.x - crop.x) * sx));
+  const top = Math.max(0, Math.floor((region.y - crop.y) * sy));
+  const right = Math.min(canvas.width, Math.ceil((region.x + region.w - crop.x) * sx));
+  const bottom = Math.min(canvas.height, Math.ceil((region.y + region.h - crop.y) * sy));
+  if (right <= left || bottom <= top) return;
+  // Cover every touched output pixel, including both edges at fractional zoom.
+  if (object.type === 'redact') {
+    context.resetTransform();
+    context.fillStyle = '#101010';
+    context.fillRect(left, top, right - left, bottom - top);
+    return;
+  }
+
+  // Keep blur padding in source-image pixels when output is enlarged.
+  const scale = Math.min(1, 1 / sx);
+  const radius = object.blur * sx * scale;
+  const padding = Math.ceil(radius * 3);
+  const width = Math.ceil((right - left) * scale), height = Math.ceil((bottom - top) * scale);
+  const scratch = document.createElement('canvas');
+  scratch.width = width + 2 * padding;
+  scratch.height = height + 2 * padding;
+  const buffer = scratch.getContext('2d');
+  // Extend the region's edge pixels so tight selections stay opaque on opaque images.
+  const columns = [[left, 1, 0, padding], [left, right - left, padding, width], [right - 1, 1, padding + width, padding]];
+  const rows = [[top, 1, 0, padding], [top, bottom - top, padding, height], [bottom - 1, 1, padding + height, padding]];
+  for (const [sourceY, sourceHeight, destY, destHeight] of rows) {
+    for (const [sourceX, sourceWidth, destX, destWidth] of columns) {
+      buffer.imageSmoothingEnabled = destWidth <= sourceWidth && destHeight <= sourceHeight;
+      buffer.drawImage(canvas, sourceX, sourceY, sourceWidth, sourceHeight, destX, destY, destWidth, destHeight);
+    }
+  }
+  buffer.rect(padding, padding, width, height);
+  buffer.clip();
+  buffer.globalCompositeOperation = 'copy';
+  buffer.filter = `blur(${radius}px)`;
+  buffer.drawImage(scratch, 0, 0);
+
+  context.rect(region.x, region.y, region.w, region.h);
+  context.clip();
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = 'copy';
+  context.drawImage(scratch, padding, padding, width, height, crop.x + left / sx, crop.y + top / sy, (right - left) / sx, (bottom - top) / sy);
+  scratch.width = scratch.height = 0;
+}
 function drawObject(context, object, canvas, state) {
   const { type, x, y, w, h, color, stroke } = object;
   context.save();
-  context.strokeStyle = context.fillStyle = color;
-  context.lineWidth = stroke; context.lineCap = 'round'; context.lineJoin = 'round';
+  if (color) context.strokeStyle = context.fillStyle = color;
+  if (stroke) context.lineWidth = stroke;
+  context.lineCap = 'round'; context.lineJoin = 'round';
   context.globalAlpha = object.opacity ?? 1;
   if (object.dash === 'dashed') context.setLineDash([stroke * 3, stroke * 2]);
   if (object.dash === 'dotted') context.setLineDash([.1, stroke * 2]);
@@ -47,19 +96,7 @@ function drawObject(context, object, canvas, state) {
     textMetrics(context, object); context.textBaseline = 'top';
     object.text.split('\n').forEach((line, index) => context.fillText(line, x, y + index * object.fontSize * 1.25));
   } else if (type === 'highlight') context.fillRect(x, y, w, h);
-  else if (type === 'redact') { context.globalAlpha = 1; context.fillStyle = '#101010'; context.fillRect(x, y, w, h); }
-  else if (type === 'blur') {
-    const b = bounds(object), size = outputSize(state), sx = size.w / state.crop.w, sy = size.h / state.crop.h;
-    const left = Math.max(0, Math.floor((b.x - state.crop.x) * sx)), top = Math.max(0, Math.floor((b.y - state.crop.y) * sy));
-    const right = Math.min(canvas.width, Math.ceil((b.x + b.w - state.crop.x) * sx)), bottom = Math.min(canvas.height, Math.ceil((b.y + b.h - state.crop.y) * sy));
-    if (right > left && bottom > top) {
-      const scratch = document.createElement('canvas'); scratch.width = right - left; scratch.height = bottom - top;
-      scratch.getContext('2d').drawImage(canvas, left, top, scratch.width, scratch.height, 0, 0, scratch.width, scratch.height);
-      context.rect(b.x, b.y, b.w, b.h); context.clip(); context.filter = `blur(${(object.blur || 12) * sx}px)`;
-      context.drawImage(scratch, state.crop.x + left / sx, state.crop.y + top / sy, scratch.width / sx, scratch.height / sy);
-      scratch.width = scratch.height = 0;
-    }
-  }
+  else if (type === 'redact' || type === 'blur') drawMask(context, object, canvas, state.crop);
   context.restore();
 }
 export function renderImage(canvas, image, state, draft = null) {

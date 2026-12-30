@@ -1,4 +1,4 @@
-import { MIN_CROP_FRAME_RATE, QUALITIES } from './recording.js';
+import { MIN_TAB_FRAME_RATE, QUALITIES } from './recording.js';
 
 async function request(type, data = {}) {
   const response = await chrome.runtime.sendMessage({ target: 'background', type, ...data });
@@ -6,16 +6,15 @@ async function request(type, data = {}) {
   return response;
 }
 
-export async function captureTab(tabId, { quality, sharedAudio, region }, permission, signal) {
+export async function captureTab(tabId, { quality, sharedAudio }, permission, signal) {
   if (!await permission) throw new Error('Tab recording permission was declined. Allow it to record this tab, or choose the browser sharing prompt.');
   signal.throwIfAborted();
   const { id } = await request('tab-recording-stream', { tabId });
-  const size = QUALITIES[quality] || QUALITIES.standard;
+  const size = QUALITIES[quality] || QUALITIES.small;
   const mandatory = { chromeMediaSource: 'tab', chromeMediaSourceId: id };
-  // The crop track cannot request a refresh from the source when MediaRecorder starts.
-  const frameRate = region ? { minFrameRate: MIN_CROP_FRAME_RATE } : {};
+  // A still page must supply frames after the countdown, with or without a crop.
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { mandatory: { ...mandatory, maxWidth: size.width, maxHeight: size.height, maxFrameRate: 30, ...frameRate } },
+    video: { mandatory: { ...mandatory, maxWidth: size.width, maxHeight: size.height, maxFrameRate: size.fps, minFrameRate: MIN_TAB_FRAME_RATE } },
     audio: sharedAudio ? { mandatory } : false
   });
   let audio;

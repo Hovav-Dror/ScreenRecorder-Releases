@@ -1,5 +1,5 @@
 import { regionFromPoints, adjustRegion, regionOutput } from './recording-region-model.js';
-import { MIN_CROP_FRAME_RATE } from './recording.js';
+import { MIN_TAB_FRAME_RATE } from './recording.js';
 
 export const regionSupported = () => typeof MediaStreamTrackProcessor === 'function' &&
   typeof MediaStreamTrackGenerator === 'function' && typeof OffscreenCanvas === 'function';
@@ -46,7 +46,7 @@ export async function selectRegion(display, { video, overlay, box, readout, conf
         width: { ...constraints.width, ideal: width },
         height: { ...constraints.height, ideal: height },
         aspectRatio: { ideal: aspectRatio },
-        frameRate: { ...constraints.frameRate, min: MIN_CROP_FRAME_RATE }
+        frameRate: { ...constraints.frameRate, min: MIN_TAB_FRAME_RATE }
       });
     } catch (error) {
       if (error.name !== 'OverconstrainedError') throw error;

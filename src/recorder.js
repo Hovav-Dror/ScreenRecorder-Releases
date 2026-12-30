@@ -17,6 +17,7 @@ const video = $('#video'), trimControls = $('#trim'), saveButton = $('#save');
 const trimStart = $('#trim-start'), trimEnd = $('#trim-end');
 const MIN_TRIM_TICKS = 25; // Quarter second, with the controls in hundredths of a second.
 for (const format of formats) $('#format').add(new Option(format.name, format.mime));
+for (const [key, { height, fps }] of Object.entries(QUALITIES)) $('#quality').add(new Option(`${height}p · ${fps} fps`, key));
 const time = ms => { const seconds = Math.floor(ms / 1000); return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`; };
 const size = bytes => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
@@ -56,7 +57,11 @@ function render(state) {
   $('#status').textContent = state.message;
   document.title = `${state.phase === 'countdown' ? `Starting in ${state.countdown}…` : state.phase === 'recording' ? '● Recording' : state.phase === 'paused' ? 'Paused' : 'Record a video'} · ScreenRecorder`;
   feedback.update(state);
-  if (state.phase === 'idle' && pendingSource) { const id = pendingSource; pendingSource = null; void chooseSource(id, true); }
+  if (state.phase === 'idle' && pendingSource !== undefined) {
+    const id = pendingSource;
+    pendingSource = undefined;
+    void chooseSource(id, true);
+  }
 }
 const clock = new URL('./recording-clock-worker.js', import.meta.url);
 const recording = new Recording({ onChange: render,
@@ -72,17 +77,23 @@ const recording = new Recording({ onChange: render,
 render(recording.snapshot());
 async function chooseSource(id, announce = false) {
   sourceTabId = id;
-  $('#source option[value=tab]').disabled = false;
-  $('#source').value = 'tab';
+  const option = $('#source option[value=tab]');
+  option.disabled = !id;
+  $('#source').value = id ? 'tab' : 'display';
   updateSourceHint();
+  if (!id) {
+    option.textContent = 'Tab opened from the toolbar';
+    return;
+  }
   try {
     const tab = await chrome.tabs.get(id);
+    if (sourceTabId !== id) return;
     if (!/^(https?|file):/.test(tab.url || '')) throw new Error('The source tab is no longer available.');
     const title = (tab.title || new URL(tab.url).hostname).slice(0, 80);
-    $('#source option[value=tab]').textContent = `This tab: ${title}`;
-    if (announce && sourceTabId === id) $('#status').textContent = `Source changed to “${title}”, the tab you last opened the extension from.`;
+    option.textContent = `This tab: ${title}`;
+    if (announce) $('#status').textContent = `Source changed to “${title}”, the tab you last opened the extension from.`;
   } catch {
-    if (sourceTabId === id) { sourceTabId = null; $('#source option[value=tab]').disabled = true; $('#source').value = 'display'; updateSourceHint(); }
+    if (sourceTabId === id) void chooseSource(null);
   }
 }
 function updateSourceHint() {
@@ -128,7 +139,7 @@ $('#start').onclick = () => {
   // Request optional permission directly from this click, before any await/import.
   const permission = targeted ? chrome.permissions.request({ permissions: ['tabCapture'] }).catch(() => false) : null;
   void recording.start({ quality, mime: $('#format').value, region, tabSource: targeted,
-    acquireDisplay: targeted ? async (_, { signal }) => (await import('./recording-tab.js')).captureTab(tabId, { quality, sharedAudio, region }, permission, signal) : undefined,
+    acquireDisplay: targeted ? async (_, { signal }) => (await import('./recording-tab.js')).captureTab(tabId, { quality, sharedAudio }, permission, signal) : undefined,
     prepareCountdown: targeted ? async ({ signal }) => (await import('./recording-tab.js')).prepareTabCountdown(tabId, signal, feedback, run) : undefined,
     beforeEncode: targeted ? async () => (await import('./recording-tab.js')).beforeTabEncode(run) : undefined,
     countdown: Number($('#countdown').value), microphone: $('#microphone').checked, sharedAudio,
@@ -163,7 +174,9 @@ async function confirmDiscard(kind = 'discard') {
   dialog.querySelector('[value=discard]').textContent = action;
   dialog.querySelector('[value=cancel]').textContent = result ? 'Keep preview' : 'Keep recording';
   dialog.showModal();
-  return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'discard'), { once: true }));
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'discard'), { once: true });
+  });
 }
 async function discard() {
   if (!await confirmDiscard()) return;
@@ -200,7 +213,11 @@ async function prepareTrim(output) {
   if (!video.captureStream) return;
   try {
     const duration = await recordingDuration(video, output.abort.signal);
-    if (result !== output || !Number.isFinite(duration) || duration <= MIN_TRIM_TICKS / 100) return;
+    if (result !== output || !Number.isFinite(duration)) return;
+    if (Math.round(duration) < Math.floor(output.elapsed / 1000)) {
+      $('#result-info').textContent = `The file is shorter than the timer (${trimTime(duration)} of ${time(output.elapsed)}). Check the end before sharing.`;
+    }
+    if (duration <= MIN_TRIM_TICKS / 100) return;
     const max = Math.ceil(duration * 100);
     trim = { duration, max, start: 0, end: max };
     renderTrim();

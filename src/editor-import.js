@@ -1,10 +1,10 @@
-const MAX_BYTES = 32 * 1024 * 1024;
+import { MAX_FILE_BYTES } from './geometry.js';
 const TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 export function setupImports(onImage, report) {
   const input = document.querySelector('#file-input');
   async function accept(blob, name = 'Clipboard image') {
-    if (!blob || !TYPES.has(blob.type)) throw new Error('Choose a PNG, JPEG, WebP, or GIF image.');
-    if (blob.size > MAX_BYTES) throw new Error('Choose an image smaller than 32 MB.');
+    if (!blob || (!TYPES.has(blob.type) && blob.type !== 'application/pdf')) throw new Error('Choose a PNG, JPEG, WebP, GIF, or PDF file.');
+    if (blob.size > MAX_FILE_BYTES) throw new Error('Choose a file no larger than 32 MB.');
     await onImage(blob, name.replace(/\.[^.]+$/, ''));
   }
   const open = () => input.click();
@@ -47,12 +47,5 @@ export function setupImports(onImage, report) {
     event.preventDefault(); depth = 0; drop.hidden = true;
     const file = event.dataTransfer.files[0];
     if (file) accept(file, file.name).catch(error => report(error.message, true));
-  });
-}
-export function blobDataURL(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('The image could not be read.'));
-    reader.readAsDataURL(blob);
   });
 }

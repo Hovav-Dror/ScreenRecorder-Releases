@@ -1,152 +1,77 @@
 # ScreenRecorder
 
-ScreenRecorder is a Chrome and Brave extension for screenshots and short
-screen recordings. Capture a webpage, mark what you want people to notice, and
-paste the result into a message or save it as an image. You can also record
-and trim a short walkthrough of a tab, window, or screen.
+Draw a rectangle on a webpage and copy it straight into a message. You can
+also mark up a screenshot, capture a scrolling report or record a short video.
+Everything is processed locally in Chrome or Brave. No account, uploads or
+capture history.
 
-Captures stay on your device. There's no account, upload, or capture history.
+[Install](#install) · [Update](#update) · [What changed](CHANGELOG.md)
 
-[Install](#install) · [Update](#update) · [Take a screenshot](#take-a-screenshot) ·
-[Record a video](#record-a-video)
-
-![11-second demo of selecting part of a webpage, highlighting a task in ScreenRecorder, and saving the result as a PNG.](docs/images/screenrecorder-demo.gif)
+![Select part of a webpage, highlight a task and save a PNG in 11 seconds.](docs/images/screenrecorder-demo.gif)
 
 ## Install
 
-Use Chrome 116 or later, or a current version of Brave. You can load the
-extension directly from its files.
+Use Chrome 116 or later, or a current version of Brave. PDF capture requires Chrome 125 or later or a current version of Brave.
 
-1. Download [ScreenRecorder-0.3.1.zip](https://github.com/Hovav-Dror/ScreenRecorder-Releases/releases/download/v0.3.1/ScreenRecorder-0.3.1.zip)
-   and extract it, or clone the repository with
-   `git clone https://github.com/Hovav-Dror/ScreenRecorder-Releases.git`.
-   Keep the folder where you want the extension to live.
-2. In your browser's address bar, enter `chrome://extensions` for Chrome or
-   `brave://extensions` for Brave.
-3. Turn on **Developer mode** and select **Load unpacked**. Choose the folder
-   that contains `manifest.json`.
-4. Open the browser's **Extensions** menu and pin
-   **ScreenRecorder — Screenshots & Video** to the toolbar.
+1. Download [ScreenRecorder-0.3.5.zip](https://github.com/Hovav-Dror/ScreenRecorder-Releases/releases/download/v0.3.5/ScreenRecorder-0.3.5.zip) and extract it. Keep the folder where you want the extension to live. Alternatively, clone the repository with `git clone https://github.com/Hovav-Dror/ScreenRecorder-Releases.git`.
+2. Open `chrome://extensions` or `brave://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the folder containing `manifest.json`.
+4. Pin **ScreenRecorder** from the Extensions menu.
 
 ## Update
 
-Save any screenshots or recordings you want to keep before reloading.
+Save any open captures and recordings first.
 
-- If you cloned the repository, run `git pull --ff-only` in the cloned folder.
-- If you installed from a ZIP, extract the newer release and replace the files
-  in the folder you originally loaded.
+- **ZIP installation** — Download [ScreenRecorder-0.3.5.zip](https://github.com/Hovav-Dror/ScreenRecorder-Releases/releases/download/v0.3.5/ScreenRecorder-0.3.5.zip) and extract it. Copy the contents of the extracted folder into the folder you originally loaded, replacing the old files. Keep `manifest.json` at the top level of that folder.
+- **Git installation** — Run `git pull --ff-only` in your clone.
 
-On your browser's extensions page, click **Reload** on the ScreenRecorder card.
+Open `chrome://extensions` or `brave://extensions`, click **Reload** on the ScreenRecorder card and check that it shows **0.3.5**.
 
 ## Take a screenshot
 
-### Choose what to capture
+Open ScreenRecorder on the page you want to show.
 
-Open a regular webpage and select **ScreenRecorder** in the toolbar.
+<img src="docs/images/capture-menu.png" width="276" alt="The capture menu with three screenshot modes, file import and video recording.">
 
-| Choose | To capture |
+| Choose | What happens |
 | --- | --- |
-| **Selected area** | A rectangle you draw on the page. |
-| **Visible part** | The part of the page you can see right now. |
-| **Full page** | The page from top to bottom, including content you have to scroll to see. |
-
-**Visible part** and **Full page** open the image directly in the editor.
-
-<img src="docs/images/capture-menu.png" width="356" alt="ScreenRecorder menu with three screenshot modes, Annotate an image, and Record a video.">
-
-### Drag an area and choose Copy or Capture
-
-In **Selected area** mode, drag a rectangle around what you want to keep. Drag a
-corner to resize it. Choose **Copy** to put the image on your clipboard, or
-**Capture** to open it in the editor.
-
-The screenshot contains the area inside the rectangle. ScreenRecorder leaves
-out the outline and buttons.
+| **Selected area** | Drag a rectangle. Scroll vertically while dragging to extend it beyond the screen. **Copy** puts it on the clipboard. **Capture** opens the editor. |
+| **Visible part** | The editor opens with the current view. |
+| **Full page** | Capture a scrolling page, one panel, all panels or a PDF in a single image. |
+| **Open image or PDF** | Open a file, drop it in the editor or paste an image. |
 
 <details>
-<summary>See an example of a selected area</summary>
+<summary>See how to select an area</summary>
 
-![A rectangle surrounds the tasks on an example webpage. The selection toolbar shows Copy, Capture, and Cancel.](docs/images/selected-area.png)
+![Drag the corners to adjust the area. The controls stay out of the screenshot.](docs/images/selected-area.png)
 
 </details>
 
-### Mark up and save the image
+Draw an arrow or highlight a line. Choose **Redact** for private details.
+Blurred text can still be readable. **Copy image** and **Save image** apply
+the crop you've drawn. **Undo** brings the rest of the image back.
 
-Choose a tool such as **Arrow** or **Highlight**, then draw on the image. Use
-**Select** to change a mark you've already added, or **Redact** to cover
-sensitive details. Choose **Copy image** to paste the result elsewhere. To
-download a file, choose **Save image**, enter a filename, pick PNG or JPEG,
-and confirm with **Save image**.
+![A highlight and arrow point to the task in review.](docs/images/annotated-capture.png)
 
-![The image editor shows the captured checklist with a yellow highlight and an arrow pointing to In review.](docs/images/annotated-capture.png)
-
-*This is the same selection in the editor. The highlight and arrow are included
-when you copy or save the image.*
-
-To start with an existing image, choose **Annotate an image** in the menu,
-then open, paste, or drop an image into the editor. Save or copy your work
-before closing the editor. The session is temporary.
+Copy or save before closing the editor. Check the download before closing if
+your browser asks where to save it.
 
 ## Record a video
 
-### Pick a source and start
-
-1. Open ScreenRecorder from the page you want to show and select
-   **Record a video**.
-2. For that page, keep **Source** set to **This tab** and select **Record this
-   tab**. For a different tab, window, or screen, choose **Browser sharing
-   prompt**, select **Choose source & record**, and pick what to share.
-3. Approve the browser prompts when they appear. Keep the recorder tab open
-   while you record.
+1. Choose **Record a video** and **Record this tab**. For a window or screen,
+   choose **Browser sharing prompt**. Audio starts off.
+2. Keep the recorder tab open. With **This tab**, the countdown appears on
+   the page and disappears before recording.
+3. Open the toolbar menu and click **Stop recording**. Check the preview and
+   choose **Save video**, or [trim the clip](docs/USAGE.md#trim-a-recording-before-saving).
 
 <details>
-<summary>See the recorder setup</summary>
+<summary>See setup, countdown and trim controls</summary>
 
-<img src="docs/images/video-recorder.png" width="860" alt="Recorder setup showing This tab, Entire source, WebM, a three-second countdown, and optional audio controls.">
+![Choose a source and optional audio.](docs/images/video-recorder.png)
+![The source tab counts down.](docs/images/recording-countdown.png)
+![Start and End keep three seconds of the clip.](docs/images/recording-trim-preview.png)
 
 </details>
 
-With **This tab**, the browser returns to the page and shows a three-second
-countdown by default. Recording starts after the countdown clears. With
-**Browser sharing prompt**, the countdown stays in the recorder tab.
-
-![A countdown dial on the webpage reads Recording starts in 3 and offers Cancel recording.](docs/images/recording-countdown.png)
-
-*The countdown stays out of the saved video.*
-
-### Stop, preview, and save
-
-Open the ScreenRecorder toolbar popup and select **Stop recording** to go straight
-to the preview. You can also stop from the recorder tab or use the browser's
-**Stop sharing** control. Play the preview, enter a filename, and choose **Save
-video** to download the whole recording.
-
-### Trim and save a clip
-
-1. Under **Trim video**, move **Start** to cut the beginning, **End** to cut
-   the ending, or both to keep a section in the middle. You can also scrub to
-   a point in the video and choose **Set start to playhead** or **Set end to
-   playhead**.
-2. Choose **Play selection** to check the portion you’ll keep.
-3. Enter a filename and choose **Save trimmed video**. Keep the recorder tab
-   active during the export and wait for the download before closing it.
-
-![Video preview with Start set to 00:01.00, End set to 00:04.00, and the Save trimmed video button.](docs/images/recording-trim-preview.png)
-
-*This example keeps the three seconds between 0:01 and 0:04. To download the
-whole recording instead, choose **Reset trim**, then **Save video**.*
-
-Microphone and shared audio are off by default. Shared audio depends on the
-source, browser, and operating system. The recorder saves WebM and offers MP4
-when the browser can encode it. Clips are limited to 10 minutes, including
-pauses, or around 256 MB.
-
-## Troubleshooting and more options
-
-- If **Copy** fails on an HTTP page, choose **Capture**, then **Copy image** in
-  the editor.
-- If capture fails on a browser settings page or other protected page, try a
-  regular webpage. To capture a local HTML file, turn on **Allow access to
-  file URLs** in the extension details.
-- For keyboard controls, scrolling capture limits, recording part of a tab,
-  and privacy and permission details, see the [usage guide](docs/USAGE.md).
+See the [usage guide](docs/USAGE.md) for shortcuts, capture limits and permissions.

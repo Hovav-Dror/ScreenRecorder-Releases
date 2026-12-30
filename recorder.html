@@ -8,13 +8,13 @@
 <body>
   <header><span class="mark" data-icon="video"></span><div><strong>ScreenRecorder</strong><span class="local">On your device · No uploads · No history</span></div><button id="done">Done</button></header>
   <main>
-    <div class="heading"><p class="eyebrow">VIDEO</p><h1>Keep a moment in motion.</h1><p>Record the tab you opened this from, or choose another sharing source.</p></div>
+    <h1>Record a video</h1>
     <section id="setup" aria-label="Recording options">
       <label class="capture-mode">Source<select id="source"><option value="tab" disabled>Tab opened from the toolbar</option><option value="display" selected>Browser sharing prompt</option></select></label>
       <p id="source-hint" class="hint">Choose a tab, window, or screen. The countdown shows in this recorder. For a countdown on a page, open the extension from that page.</p>
       <label class="capture-mode">Record<select id="capture-mode"><option value="entire">Entire source</option><option value="region">Rectangle in a tab</option></select></label>
       <div class="options">
-        <label>Quality<select id="quality"><option value="standard">1080p · 30 fps</option><option value="small">720p · Smaller file</option></select></label>
+        <label>Quality<select id="quality"></select></label>
         <label>Format<select id="format"></select></label>
         <label>Countdown<select id="countdown"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="0">Off · start at once</option></select></label>
       </div>
@@ -61,7 +61,7 @@
     </section>
     <p id="status" role="status" aria-live="polite"></p>
   </main>
-  <dialog id="discard-dialog" aria-labelledby="discard-title"><h2 id="discard-title">Discard this recording?</h2><p>Your temporary recording will be released. Saved files stay available.</p><form method="dialog" class="actions"><button value="cancel" autofocus>Keep recording / preview</button><button value="discard" class="danger">Discard</button></form></dialog>
+  <dialog closedby="any" id="discard-dialog" aria-labelledby="discard-title"><h2 id="discard-title">Discard this recording?</h2><p>Your temporary recording will be released. Saved files stay available.</p><form method="dialog" class="actions"><button value="cancel" autofocus>Keep recording / preview</button><button value="discard" class="danger">Discard</button></form></dialog>
   <script type="module" src="src/recorder.js"></script>
 </body>
 </html>

@@ -1,12 +1,11 @@
 // Loaded only by recorder.html. No storage, uploads, background engine, or codecs.
 export const MAX_RECORDING_MS = 10 * 60 * 1000;
 export const MAX_RECORDING_BYTES = 256 * 1024 * 1024;
-export const MIN_CROP_FRAME_RATE = 5;
+export const MIN_TAB_FRAME_RATE = 5;
 export const startDelay = seconds => [0, 3, 5, 10].includes(seconds) ? seconds * 1000 : 3000;
 export const QUALITIES = {
-  // Screen content stays sharp at these rates, and 10 minutes fits the memory limit.
-  standard: { width: 1920, height: 1080, bitrate: 2_500_000 },
-  small: { width: 1280, height: 720, bitrate: 1_200_000 }
+  small: { width: 1280, height: 720, fps: 10, bitrate: 1_200_000 },
+  standard: { width: 1920, height: 1080, fps: 30, bitrate: 2_500_000 }
 };
 
 export function supportedFormats(Recorder = globalThis.MediaRecorder) {
@@ -19,10 +18,10 @@ export function supportedFormats(Recorder = globalThis.MediaRecorder) {
     !candidates.slice(0, index).some(previous => previous.name === format.name && Recorder.isTypeSupported(previous.mime)));
 }
 
-export function captureOptions({ quality = 'standard', sharedAudio = false, region = false } = {}) {
-  const { width, height } = QUALITIES[quality] || QUALITIES.standard;
+export function captureOptions({ quality, sharedAudio = false, region = false } = {}) {
+  const { width, height, fps } = QUALITIES[quality] || QUALITIES.small;
   return {
-    video: { width: { max: width }, height: { max: height }, frameRate: { max: 30 }, ...(region ? { displaySurface: 'browser' } : {}) },
+    video: { width: { max: width }, height: { max: height }, frameRate: { max: fps }, ...(region ? { displaySurface: 'browser' } : {}) },
     audio: sharedAudio,
     selfBrowserSurface: 'exclude',
     surfaceSwitching: 'exclude',
@@ -79,7 +78,7 @@ export class Recording {
     this.release(s);
     s.parts.length = 0;
     if (s.recorder) {
-      s.recorder.ondataavailable = s.recorder.onstop = s.recorder.onerror = null;
+      s.recorder.onstart = s.recorder.ondataavailable = s.recorder.onstop = s.recorder.onerror = null;
       if (s.recorder.state !== 'inactive') { try { s.recorder.stop(); } catch {} }
     }
     this.phase = 'idle'; this.message = message; this.emit();
@@ -87,7 +86,7 @@ export class Recording {
 
   async start(options = {}) {
     if (this.session || this.phase === 'preview') return;
-    const s = { streams: new Set(), parts: [], bytes: 0, pausedMs: 0, startedAt: null, abort: new AbortController() };
+    const s = { streams: new Set(), parts: [], bytes: 0, pausedMs: 0, startedAt: null, stopAt: Infinity, abort: new AbortController() };
     this.session = s; this.phase = 'acquiring'; this.message = ''; this.emit();
     try {
       if ((!options.acquireDisplay && !this.devices?.getDisplayMedia) || !this.Recorder) throw new Error('This browser does not support screen recording. Use a current Chrome or Brave release.');
@@ -135,14 +134,19 @@ export class Recording {
       const format = supportedFormats(this.Recorder).find(f => f.mime === options.mime) || supportedFormats(this.Recorder)[0];
       if (!format) throw new Error('No supported recording format was found in this browser.');
       s.format = format;
-      s.bitrate = (QUALITIES[options.quality] || QUALITIES.standard).bitrate;
+      s.bitrate = (QUALITIES[options.quality] || QUALITIES.small).bitrate;
       s.recorder = new this.Recorder(stream, { mimeType: format.mime,
         videoBitsPerSecond: s.bitrate, audioBitsPerSecond: 128_000 });
+      // The encoder can start later than the request. Keep that delay out of the timer.
+      s.recorder.onstart = () => {
+        s.startedAt = s.pausedAt ?? this.now();
+        s.pausedMs = 0;
+      };
       s.recorder.ondataavailable = event => {
         if (!this.current(s) || !event.data.size || s.discard) return;
         s.parts.push(event.data); s.bytes += event.data.size;
         if (s.bytes >= MAX_RECORDING_BYTES) this.stop('Stopped at the 256 MB memory limit. Save this clip before starting another.');
-        else if (s.startedAt != null && this.now() - s.startedAt >= MAX_RECORDING_MS) this.stop(TIME_LIMIT);
+        else if (this.now() >= s.stopAt) this.stop(TIME_LIMIT);
       };
       s.recorder.onerror = () => {
         if (!this.current(s)) return;
@@ -168,11 +172,11 @@ export class Recording {
   finish(s) {
     if (!this.current(s)) return;
     const blob = !s.discard && s.bytes ? new Blob(s.parts, { type: s.recorder.mimeType || s.format.mime }) : null;
-    const message = this.message;
+    const { message, elapsed } = this.snapshot();
     this.reset(s);
     if (blob) {
       this.phase = 'preview'; this.message = message || 'Recording ready. Preview it, then save or discard.';
-      this.onResult({ blob, extension: s.format.extension, mime: s.format.mime, bitrate: s.bitrate }); this.emit();
+      this.onResult({ blob, elapsed, extension: s.format.extension, mime: s.format.mime, bitrate: s.bitrate }); this.emit();
     } else if (!s.discard) { this.message = 'The recording was empty. Try a longer clip.'; this.emit(); }
   }
 
@@ -182,7 +186,7 @@ export class Recording {
       if (s.video.readyState === 'ended') { this.reset(s, 'Sharing ended before recording started.'); return; }
       const begin = () => {
         if (!this.current(s)) return;
-        try { s.recorder.start(1000); s.startedAt = this.now(); s.deadline = null; this.phase = 'recording'; this.emit(); }
+        try { s.stopAt = this.now() + MAX_RECORDING_MS; s.recorder.start(1000); s.deadline = null; this.phase = 'recording'; this.emit(); }
         catch (error) { this.reset(s, captureError(error)); }
       };
       if (s.beforeEncode) {
@@ -192,7 +196,7 @@ export class Recording {
       }
       begin();
     }
-    if (s.startedAt != null && this.now() - s.startedAt >= MAX_RECORDING_MS) this.stop(TIME_LIMIT);
+    if (this.now() >= s.stopAt) this.stop(TIME_LIMIT);
     // Render only when something visible changed, not on every tick.
     const view = this.snapshot(), key = `${view.phase}:${Math.floor(view.elapsed / 1000)}:${view.countdown}:${view.bytes}`;
     if (key !== s.view) { s.view = key; this.emit(); }
@@ -213,6 +217,7 @@ export class Recording {
     const s = this.session;
     if (!s || this.phase === 'stopping') return;
     if (!['recording', 'paused'].includes(this.phase)) { this.reset(s, message || 'Recording canceled.'); return; }
+    s.pausedAt ??= this.now();
     this.phase = 'stopping'; if (message) this.message = message;
     this.clear(s.timer);
     try { s.recorder.stop(); this.release(s); this.emit(); }
